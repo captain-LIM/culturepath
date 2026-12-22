@@ -139,6 +139,9 @@ class _CourseViewScreenState extends ConsumerState<CourseViewScreen>
       ).showSnackBar(SnackBar(content: Text('share_public_required'.tr())));
       return;
     }
+    // 공유 실패 시 클립보드 폴백은 await 이후에 실행되므로, BuildContext를
+    // 비동기 구간 너머에서 읽지 않도록 언어 코드를 미리 확보한다.
+    final shareLang = context.locale.languageCode;
     try {
       final activeDays = course.tracks.where((t) => t.places.isNotEmpty).length;
       final buffer = StringBuffer()
@@ -163,10 +166,7 @@ class _CourseViewScreenState extends ConsumerState<CourseViewScreen>
             'share_view_in_app'.tr(
               namedArgs: {
                 'app': 'app_name'.tr(),
-                'url': courseShareUrl(
-                  course.id!,
-                  lang: context.locale.languageCode,
-                ),
+                'url': courseShareUrl(course.id!, lang: shareLang),
               },
             ),
           );
@@ -204,10 +204,7 @@ class _CourseViewScreenState extends ConsumerState<CourseViewScreen>
             'share_view_in_app'.tr(
               namedArgs: {
                 'app': 'app_name'.tr(),
-                'url': courseShareUrl(
-                  course.id!,
-                  lang: context.locale.languageCode,
-                ),
+                'url': courseShareUrl(course.id!, lang: shareLang),
               },
             ),
           );
