@@ -37,6 +37,12 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v6
+      # 러너 이미지 기본 JDK(25)는 저장소의 Gradle 8.14가 지원하지 않는다.
+      # Android 빌드 설정의 Java 17 타깃과 맞춰 JDK를 고정한다.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.41.9
