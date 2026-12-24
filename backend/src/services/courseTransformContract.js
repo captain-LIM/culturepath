@@ -224,7 +224,9 @@ function normalizeTransformOutput(parsed, original, trustedPlaces, constraints =
       throw new Error('AI 코스의 전체 장소 수가 제한을 초과했습니다.');
     }
     const places = track.contentIds.map(rawId => {
-      if (typeof rawId !== 'string' || !/^\d+$/.test(rawId) ||
+      // 원래 코스에 있던 장소이면서 허용 목록에 있는 장소만 받는다. 계절 추천 코스의
+      // 큐레이션 장소처럼 숫자형 TourAPI ID가 아닌 기존 장소도 자리를 옮길 수 있다.
+      if (typeof rawId !== 'string' || !rawId.trim() ||
           usedContentIds.has(rawId) || !originalContentIds.has(rawId) ||
           !trustedPlaces.has(rawId)) {
         throw new Error('AI가 허용되지 않은 장소를 반환했습니다.');

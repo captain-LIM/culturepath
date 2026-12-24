@@ -75,6 +75,11 @@ function publicSource(source) {
     address: source.address || '',
     category: source.category || '',
     region: source.regionName || source.region || '',
+    // 카드에서 코스에 담을 때 지도 위치와 사진이 빠지지 않도록 함께 보낸다.
+    latitude: source.latitude ?? null,
+    longitude: source.longitude ?? null,
+    imageUrl: source.imageUrl || null,
+    thumbnailUrl: source.thumbnailUrl || null,
   };
 }
 

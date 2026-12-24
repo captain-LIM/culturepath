@@ -116,23 +116,57 @@ test('requires an explicit Fork before another user can transform a public cours
   );
 });
 
-test('rejects non-TourAPI ids stored in a course', async () => {
+test('keeps curated non-TourAPI places as fixed course places', async () => {
+  // 계절 추천 코스에는 TourAPI에 없는 큐레이션 장소(rec_*)가 섞여 있다. 이런 코스도
+  // AI로 다듬을 수 있어야 하며, 장소 정보는 사용자가 저장한 코스 값을 쓴다.
   const service = createService(
-    courseRow({ is_public: 1 }),
-    [trackRow({ content_id: 'new_1' })],
-    [],
+    courseRow(),
+    [
+      trackRow({ content_id: 'rec_winter_1_1', place_title: '춘천 CGV 아트홀', place_latitude: '37.8813', place_longitude: '127.7298' }),
+      trackRow({ sequence: 2, content_id: '12345' }),
+    ],
+    [trustedPlace('12345')],
   );
-  await assert.rejects(
-    service.loadCourseForTransform(7, 12),
-    error => error instanceof CourseAccessError && error.status === 400,
-  );
+  const course = await service.loadCourseForTransform(7, 12);
+  const [curated, trusted] = course.tracks[0].places;
+  assert.equal(curated.contentId, 'rec_winter_1_1');
+  assert.equal(curated.title, '춘천 CGV 아트홀');
+  assert.equal(curated.latitude, 37.8813);
+  assert.equal(trusted.title, trustedPlace('12345').summary.title, 'TourAPI 장소는 캐시 원본 이름을 쓴다');
 });
 
-test('rejects numeric ids missing from the trusted TourAPI cache', async () => {
-  const service = createService(courseRow(), [trackRow()], null);
+test('uses the stored course values when a TourAPI place is not cached yet', async () => {
+  const service = createService(courseRow(), [trackRow({ place_title: '박경리 기념관' })], null);
+  const course = await service.loadCourseForTransform(7, 12);
+  assert.equal(course.tracks[0].places[0].title, '박경리 기념관');
+});
+
+test('keeps stored coordinates and image urls so saving an AI edit does not erase them', async () => {
+  const service = createService(
+    courseRow(),
+    [trackRow({
+      place_latitude: '34.8285', place_longitude: '128.4335',
+      place_image_url: 'https://tong.visitkorea.or.kr/a.jpg',
+      place_thumbnail_url: 'https://tong.visitkorea.or.kr/b.jpg',
+    })],
+    [trustedPlace('12345')],
+  );
+  const [place] = (await service.loadCourseForTransform(7, 12)).tracks[0].places;
+  assert.equal(place.latitude, 34.8285);
+  assert.equal(place.longitude, 128.4335);
+  assert.equal(place.imageUrl, 'https://tong.visitkorea.or.kr/a.jpg');
+  assert.equal(place.thumbnailUrl, 'https://tong.visitkorea.or.kr/b.jpg');
+});
+
+test('rejects a course that contains the same place twice with a clear message', async () => {
+  const service = createService(
+    courseRow(),
+    [trackRow(), trackRow({ sequence: 2 })],
+    [trustedPlace('12345')],
+  );
   await assert.rejects(
     service.loadCourseForTransform(7, 12),
-    error => error instanceof CourseAccessError && error.status === 400,
+    error => error instanceof CourseAccessError && error.status === 400 && /두 번/.test(error.message),
   );
 });
 

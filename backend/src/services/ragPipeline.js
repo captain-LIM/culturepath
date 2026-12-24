@@ -4,6 +4,7 @@ const llmService = require('./llmService');
 const {
   COURSE_TRANSFORM_SCHEMA,
   normalizeTransformOutput,
+  normalizedCourseShape,
 } = require('./courseTransformContract');
 const {
   aiText,
@@ -120,8 +121,10 @@ function currentPlaceMap(course) {
   const places = new Map();
   for (const track of course.tracks || []) {
     for (const place of track.places || []) {
-      const contentId = String(place?.contentId || '');
-      if (/^\d+$/.test(contentId)) places.set(contentId, clone(place));
+      // 코스는 소유권을 확인한 뒤 DB에서 다시 읽은 것이므로, TourAPI 장소가 아닌 큐레이션
+      // 장소도 현재 코스 안의 장소로 허용한다. 신규 장소는 여전히 들어올 수 없다.
+      const contentId = String(place?.contentId || '').trim();
+      if (contentId) places.set(contentId, clone(place));
     }
   }
   return places;
@@ -139,25 +142,18 @@ function parseJsonObject(content) {
   return parsed;
 }
 
-function mockTransform(course, request, editPlan, lang = 'ko') {
-  const modified = clone(course);
-  const targetIds = new Set(Array.isArray(editPlan?.targetContentIds)
-    ? editPlan.targetContentIds.map(String)
-    : []);
-  if (!['remove', 'move_day', 'reorder'].includes(editPlan?.operation) ||
-      targetIds.size === 0) {
-    const summary = aiText('mockUnsafeSummary', lang);
-    return {
-      course: clone(course),
-      explanation: summary,
-      summary,
-      sources: [],
-      warnings: [aiText('mockUnsafeWarning', lang)],
-      usage: { model: 'mock', inputTokens: 0, outputTokens: 0 },
-      mock: true,
-    };
-  }
+function isVerifiedEditPlan(editPlan) {
+  return ['remove', 'move_day', 'reorder'].includes(editPlan?.operation) &&
+    Array.isArray(editPlan?.targetContentIds) &&
+    editPlan.targetContentIds.length > 0;
+}
 
+// 의도 해석 단계에서 확정·검증된 편집 계획(연산·대상 contentId·목적 Day 또는
+// 첫/마지막 위치)을 Backend가 직접 적용한다. 결과는 LLM 변경안과 똑같이
+// normalizeTransformOutput 검증을 통과해야 하며, 요약은 검증된 diff에서 만든다.
+function applyVerifiedEditPlan(course, editPlan, lang = 'ko', { mock = false } = {}) {
+  const modified = clone(course);
+  const targetIds = new Set(editPlan.targetContentIds.map(String));
   const selected = modified.tracks.flatMap(track =>
     track.places.filter(place => targetIds.has(String(place.contentId))),
   );
@@ -184,11 +180,27 @@ function mockTransform(course, request, editPlan, lang = 'ko') {
     }
   }
 
+  const usage = { model: mock ? 'mock' : 'deterministic', inputTokens: 0, outputTokens: 0 };
+  const trustedPlaces = currentPlaceMap(course);
+  // 이미 요청한 위치에 있으면(예: Day에 장소가 하나뿐인데 마지막으로 옮겨줘) 실패가
+  // 아니라 바꿀 것이 없는 것이다. 적용 버튼 없이 사유만 보여주도록 원본을 돌려준다.
+  if (JSON.stringify(normalizedCourseShape(modified)) === JSON.stringify(normalizedCourseShape(course))) {
+    const summary = aiText('editAlreadyApplied', lang);
+    return {
+      course: clone(course),
+      explanation: summary,
+      summary,
+      sources: [],
+      warnings: [summary],
+      usage,
+      mock,
+    };
+  }
   let normalized;
   try {
     normalized = normalizeTransformOutput({
       status: 'changed',
-      summary: aiText('mockChanged', lang),
+      summary: aiText(mock ? 'mockChanged' : 'editFailedSummary', lang),
       title: course.title,
       description: course.description || '',
       tracks: modified.tracks.map(track => ({
@@ -196,28 +208,49 @@ function mockTransform(course, request, editPlan, lang = 'ko') {
         contentIds: track.places.map(place => String(place.contentId)),
       })),
       warnings: [],
-    }, course, currentPlaceMap(course), { editPlan }, lang);
+    }, course, trustedPlaces, { editPlan }, lang);
   } catch (_) {
-    const summary = aiText('mockFailedSummary', lang);
+    const summary = aiText(mock ? 'mockFailedSummary' : 'editFailedSummary', lang);
     return {
       course: clone(course),
       explanation: summary,
       summary,
       sources: [],
       warnings: [aiText('mockFailedWarning', lang)],
-      usage: { model: 'mock', inputTokens: 0, outputTokens: 0 },
-      mock: true,
+      usage,
+      mock,
     };
   }
+  const finalIds = new Set(normalized.course.tracks.flatMap(track =>
+    track.places.map(place => String(place.contentId)),
+  ));
   return {
     course: normalized.course,
     explanation: normalized.summary,
     summary: normalized.summary,
-    sources: [],
+    sources: mock ? [] : [...trustedPlaces.values()]
+      .filter(place => finalIds.has(String(place.contentId)))
+      .map(place => ({ contentId: String(place.contentId), title: place.title })),
     warnings: normalized.warnings,
-    usage: { model: 'mock', inputTokens: 0, outputTokens: 0 },
-    mock: true,
+    usage,
+    mock,
   };
+}
+
+function mockTransform(course, request, editPlan, lang = 'ko') {
+  if (!isVerifiedEditPlan(editPlan)) {
+    const summary = aiText('mockUnsafeSummary', lang);
+    return {
+      course: clone(course),
+      explanation: summary,
+      summary,
+      sources: [],
+      warnings: [aiText('mockUnsafeWarning', lang)],
+      usage: { model: 'mock', inputTokens: 0, outputTokens: 0 },
+      mock: true,
+    };
+  }
+  return applyVerifiedEditPlan(course, editPlan, lang, { mock: true });
 }
 
 async function editCourse(course, request, constraints = {}, options = {}) {
@@ -229,6 +262,13 @@ async function editCourse(course, request, constraints = {}, options = {}) {
     return unchangedPolicyPreview(course, unverifiedConditions, mock, lang);
   }
   if (mock) return mockTransform(course, request, constraints.editPlan, lang);
+
+  // 의도 해석이 편집 계획을 이미 확정했다면 두 번째 LLM 호출 없이 Backend가 적용한다.
+  // LLM이 변경안을 다시 만들면 지정하지 않은 장소의 순서까지 바꾸는 일이 잦아,
+  // 검증은 통과하지 못하고 사용자는 실패(502)만 보게 됐다(장소 7곳 코스에서 재현).
+  if (isVerifiedEditPlan(constraints.editPlan)) {
+    return applyVerifiedEditPlan(course, constraints.editPlan, lang, { mock: false });
+  }
 
   const trustedPlaces = currentPlaceMap(course);
   const promptPayload = {

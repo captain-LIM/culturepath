@@ -297,3 +297,70 @@ test('localizes policy-blocked course summaries and warnings without model calls
   assert.match(result.warnings[0], /indoor or rainy-day suitability/);
   assert.equal(result.explanation, result.summary);
 });
+
+function sevenPlaceCourse() {
+  const place = (contentId, title) => ({ contentId, title, category: '문학', region: '통영' });
+  return {
+    id: 9,
+    title: '겨울 코스',
+    description: '',
+    tracks: [
+      { trackNumber: 1, places: [place('127933', '청평사'), place('2001', '소양강 스카이워크')] },
+      { trackNumber: 2, places: [place('1684836', '박물관'), place('913869', '중앙시장'), place('2010199', '미술관')] },
+      { trackNumber: 3, places: [place('1950195', '문학관'), place('3001', '카페')] },
+    ],
+  };
+}
+
+test('applies a verified edit plan without a second model call in live mode', async () => {
+  let modelCalls = 0;
+  const result = await editCourse(sevenPlaceCourse(), '청평사를 마지막으로 옮겨줘', {
+    editPlan: { operation: 'reorder', targetContentIds: ['127933'], destinationDay: null, destinationPosition: 'last' },
+  }, {
+    env: { USE_MOCK_AI: 'false', OPENROUTER_API_KEY: 'test-key' },
+    fetchImpl: async () => { modelCalls += 1; throw new Error('model must not be called'); },
+  });
+
+  assert.equal(modelCalls, 0);
+  assert.equal(result.mock, false);
+  assert.deepEqual(result.course.tracks[0].places.map(p => p.contentId), ['2001', '127933']);
+  assert.deepEqual(result.course.tracks[1].places.map(p => p.contentId), ['1684836', '913869', '2010199']);
+  assert.equal(result.summary, '청평사를 마지막 순서로 옮긴 변경안입니다.');
+  assert.ok(result.sources.some(source => source.contentId === '127933'));
+});
+
+test('applies verified remove and move_day plans deterministically', async () => {
+  const env = { USE_MOCK_AI: 'false', OPENROUTER_API_KEY: 'test-key' };
+  const removed = await editCourse(sevenPlaceCourse(), '카페를 빼줘', {
+    editPlan: { operation: 'remove', targetContentIds: ['3001'], destinationDay: null, destinationPosition: 'none' },
+  }, { env });
+  assert.deepEqual(removed.course.tracks[2].places.map(p => p.contentId), ['1950195']);
+
+  const moved = await editCourse(sevenPlaceCourse(), '미술관을 1일차로 옮겨줘', {
+    editPlan: { operation: 'move_day', targetContentIds: ['2010199'], destinationDay: 1, destinationPosition: 'none' },
+  }, { env });
+  assert.deepEqual(moved.course.tracks[0].places.map(p => p.contentId), ['127933', '2001', '2010199']);
+  assert.equal(moved.summary, '미술관을 Day 1로 옮긴 변경안입니다.');
+});
+
+test('explains that nothing changes when the place is already in the requested position', async () => {
+  const original = sevenPlaceCourse();
+  const result = await editCourse(original, '카페를 마지막으로 옮겨줘', {
+    editPlan: { operation: 'reorder', targetContentIds: ['3001'], destinationDay: null, destinationPosition: 'last' },
+  }, { env: { USE_MOCK_AI: 'false', OPENROUTER_API_KEY: 'test-key' } });
+
+  assert.deepEqual(result.course.tracks.map(t => t.places.map(p => p.contentId)),
+    original.tracks.map(t => t.places.map(p => p.contentId)));
+  assert.equal(result.summary, '요청한 장소가 이미 그 위치에 있어 바꿀 내용이 없습니다.');
+});
+
+test('edits a course that mixes TourAPI and curated non-TourAPI places', async () => {
+  const course = sevenPlaceCourse();
+  course.tracks[0].places.unshift({ contentId: 'rec_winter_1_1', title: '춘천 CGV 아트홀', category: '', region: '' });
+  const result = await editCourse(course, '미술관을 1일차로 옮겨줘', {
+    editPlan: { operation: 'move_day', targetContentIds: ['2010199'], destinationDay: 1, destinationPosition: 'none' },
+  }, { env: { USE_MOCK_AI: 'false', OPENROUTER_API_KEY: 'test-key' } });
+
+  assert.deepEqual(result.course.tracks[0].places.map(p => p.contentId), ['rec_winter_1_1', '127933', '2001', '2010199']);
+  assert.equal(result.summary, '미술관을 Day 1로 옮긴 변경안입니다.');
+});
