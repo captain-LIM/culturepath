@@ -22,7 +22,13 @@ class AiRepository {
   int? get courseId => _courseId;
   String? get sessionId => _sessionId;
 
-  Future<ChatReply> chat(List<ChatMessage> history) async {
+  Future<ChatReply> chat(List<ChatMessage> history) =>
+      _chat(history, allowSessionReset: true);
+
+  Future<ChatReply> _chat(
+    List<ChatMessage> history, {
+    required bool allowSessionReset,
+  }) async {
     try {
       final messages = _boundedChatMessages(history);
       final res = await _client.post('/ai/chat', {
@@ -77,6 +83,16 @@ class AiRepository {
         suggestedCourse: suggestedMap,
       );
     } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      if (allowSessionReset &&
+          _sessionId != null &&
+          (status == 403 || status == 404)) {
+        // 서버 재시작·30분 만료로 세션이 사라졌거나, 같은 기기에서 다른 계정으로
+        // 로그인해 이전 계정의 세션을 들고 있는 경우다. 그대로 두면 "새 대화"를
+        // 누르기 전까지 매번 실패하므로 세션을 버리고 한 번만 새로 요청한다.
+        _sessionId = null;
+        return _chat(history, allowSessionReset: false);
+      }
       throw _mapChatFailure(error);
     } on AiChatFailure {
       rethrow;

@@ -82,6 +82,7 @@ Map<String, dynamic> responseBody() => {
 };
 
 void main() {
+  _sessionResetTests();
   const sessionId = '123e4567-e89b-42d3-a456-426614174000';
 
   test('parses chat content and trusted place sources', () async {
@@ -334,4 +335,66 @@ void main() {
       ),
     );
   });
+}
+
+class _SessionResetApiClient extends ApiClient {
+  final int failingStatus;
+  final List<Map<String, dynamic>> bodies = [];
+
+  _SessionResetApiClient(this.failingStatus)
+    : super(
+        dio: Dio(BaseOptions(baseUrl: 'https://api.example.test')),
+        tokenLoader: () async => null,
+      );
+
+  @override
+  Future<Response<dynamic>> post(
+    String path,
+    Map<String, dynamic> data, {
+    Map<String, dynamic>? headers,
+  }) async {
+    bodies.add(Map<String, dynamic>.from(data));
+    final sentSession = data['sessionId'];
+    if (bodies.length == 2 && sentSession != null) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        response: Response<dynamic>(
+          statusCode: failingStatus,
+          requestOptions: RequestOptions(path: path),
+        ),
+        type: DioExceptionType.badResponse,
+      );
+    }
+    final session = bodies.length == 1
+        ? '11111111-1111-4111-8111-111111111111'
+        : '22222222-2222-4222-8222-222222222222';
+    return Response<dynamic>(
+      data: {'sessionId': session, 'action': 'discover_regions', 'content': '답변', 'sources': []},
+      statusCode: 200,
+      requestOptions: RequestOptions(path: path),
+    );
+  }
+}
+
+void _sessionResetTests() {
+  for (final status in [403, 404]) {
+    test('starts a new session once when the server answers $status for the old one', () async {
+      final client = _SessionResetApiClient(status);
+      final repository = AiRepository(client: client);
+      final history = [
+        ChatMessage(role: 'user', content: '바다 보고 싶어', timestamp: DateTime(2026)),
+      ];
+
+      await repository.chat(history);
+      expect(repository.sessionId, '11111111-1111-4111-8111-111111111111');
+
+      final reply = await repository.chat(history);
+
+      expect(client.bodies, hasLength(3));
+      expect(client.bodies[1]['sessionId'], '11111111-1111-4111-8111-111111111111');
+      expect(client.bodies[2].containsKey('sessionId'), isFalse);
+      expect(reply.sessionId, '22222222-2222-4222-8222-222222222222');
+      expect(repository.sessionId, '22222222-2222-4222-8222-222222222222');
+    });
+  }
 }
