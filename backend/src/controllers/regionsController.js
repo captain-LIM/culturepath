@@ -21,6 +21,17 @@ const { resolveLang } = require('../utils/resolveLang');
 const { normalizePagination } = require('../utils/publicDataValidation');
 const { REGION_TOUR_CODES } = require('../config/tourRegionCodes');
 
+function loadRegionSpotCounts() {
+  try {
+    return require('../config/regionSpotCounts.json');
+  } catch {
+    // 스냅샷이 없으면 큐레이션 수치를 그대로 쓴다.
+    return null;
+  }
+}
+
+const DEFAULT_REGION_SPOT_COUNTS = loadRegionSpotCounts();
+
 const CULTURE_ID_TO_NAME = Object.freeze({
   1: '독립서점·책방',
   2: '문학',
@@ -35,7 +46,7 @@ const CULTURE_ID_TO_NAME = Object.freeze({
 });
 
 // 프론트 assets/translations/{en,ja,zh}.json의 culture_{id}_name과 동일한
-// 문구를 그대로 옮겨왔다. collectFallbackRegions가 만드는 지역은 지역별
+// 문구를 그대로 옮겨왔다. 큐레이션 밖에서 보충한 지역(applyReviewedSpotCounts)은 지역별
 // 큐레이션 문구가 없어서 일반 설명을 붙이는데, 이때도 언어별로 나가야 한다.
 const CULTURE_NAME_TRANSLATIONS = Object.freeze({
   1: { en: 'Indie Bookstores', ja: '独立書店', zh: '独立书店' },
@@ -336,6 +347,9 @@ function createRegionsController(options = {}) {
   const service = options.regionScoreService || regionScoreService;
   const placesService = options.placesService || cachedPlacesService;
   const placeUsageRepository = options.placeUsageRepository || coursePlaceUsageRepository;
+  const regionSpotCounts = options.regionSpotCounts === undefined
+    ? DEFAULT_REGION_SPOT_COUNTS
+    : options.regionSpotCounts;
   const logger = options.logger || console;
 
   async function attachPublicCourseCounts(items) {
@@ -355,71 +369,49 @@ function createRegionsController(options = {}) {
     }
   }
 
-  // 조회에 실패하면 가용성을 위해 기존 큐레이션 추정치를 그대로 둔다.
-  async function attachLiveSpotCounts(items, cultureName) {
-    return Promise.all(items.map(async item => {
-      const tourCodes = REGION_TOUR_CODES[item.areaCode];
-      if (!tourCodes) {
-        return item;
-      }
-      try {
-        const spotCount = await countLiveCulturePlaces(
-          placesService,
-          tourCodes,
-          cultureName,
-          logger,
-        );
-        return { ...item, spotCount };
-      } catch (error) {
-        logger?.warn?.('실시간 장소 수 계산에 실패해 큐레이션 수치를 유지합니다.', {
-          areaCode: item.areaCode,
-          errorName: error?.name || 'Error',
-        });
-        return item;
-      }
-    }));
-  }
+  // 문화별 "유명 지역" 목록의 장소 수는 요청마다 TourAPI로 세지 않는다.
+  // 지역 10곳 × 문화 10종의 실시간 집계는 문화 하나를 누를 때마다 TourAPI를
+  // 수십~백여 회 동시에 불러 NCP Gateway 초당 제한과 일일 할당량을 넘겼다.
+  // 대신 scripts/generateRegionSpotCounts.js로 같은 집계 로직을 오프라인에서
+  // 천천히 돌려 팀이 검토한 결과(config/regionSpotCounts.json)를 쓴다.
+  // 이 경로는 TourAPI를 호출하지 않는다.
+  function applyReviewedSpotCounts(items, cultureId, cultureName, lang) {
+    const counts = regionSpotCounts?.counts?.[cultureName];
+    if (!counts) {
+      return items;
+    }
+    const reviewedCount = areaCode => (
+      Number.isInteger(counts[areaCode]) ? counts[areaCode] : null
+    );
+    const withCounts = items.map(item => {
+      const spotCount = reviewedCount(item.areaCode);
+      return spotCount == null ? item : { ...item, spotCount };
+    });
+    let result = withCounts.filter(
+      item => (item.spotCount ?? 0) >= MIN_RELEVANT_REGION_SPOT_COUNT,
+    );
 
-  // 손으로 큐레이션해둔 후보만으로 MIN_REGIONS_PER_CULTURE를 못 채우면,
-  // 아직 안 써본 등록 지역들도 실시간으로 확인해서 관련도 기준을 넘는
-  // 만큼만 채운다. 이 지역들은 문화별 큐레이션 설명이 없으므로 일반
-  // 문구를 쓴다.
-  async function collectFallbackRegions(cultureId, cultureName, excludeAreaCodes, needed, lang) {
-    if (needed <= 0) {
-      return [];
+    // 큐레이션 후보만으로 최소 지역 수를 못 채우면, 같은 기준을 통과한 다른
+    // 등록 지역으로 채운다. 이 지역들은 문화별 큐레이션 설명이 없어 일반 문구를 쓴다.
+    if (result.length < MIN_REGIONS_PER_CULTURE) {
+      const alreadyListed = new Set(withCounts.map(item => item.areaCode));
+      const extras = Object.keys(REGION_TOUR_CODES)
+        .filter(areaCode => !alreadyListed.has(areaCode))
+        .map(areaCode => ({ areaCode, spotCount: reviewedCount(areaCode) }))
+        .filter(entry => (entry.spotCount ?? 0) >= MIN_RELEVANT_REGION_SPOT_COUNT)
+        .sort((left, right) => right.spotCount - left.spotCount)
+        .slice(0, MIN_REGIONS_PER_CULTURE - result.length)
+        .map(({ areaCode, spotCount }) => ({
+          areaCode,
+          name: localizedRegionName(getRegionDefinition(areaCode), lang),
+          description: fallbackRegionDescription(cultureId, lang),
+          spotCount,
+          score: Math.min(100, 40 + spotCount * 2),
+        }));
+      result = [...result, ...extras];
     }
 
-    const candidateAreaCodes = Object.keys(REGION_TOUR_CODES)
-      .filter(areaCode => !excludeAreaCodes.has(areaCode));
-    const scored = await Promise.all(candidateAreaCodes.map(async areaCode => {
-      try {
-        const spotCount = await countLiveCulturePlaces(
-          placesService,
-          REGION_TOUR_CODES[areaCode],
-          cultureName,
-          logger,
-        );
-        return { areaCode, spotCount };
-      } catch (error) {
-        logger?.warn?.('지역 후보 확장 중 실시간 장소 수 계산에 실패했습니다.', {
-          areaCode,
-          errorName: error?.name || 'Error',
-        });
-        return { areaCode, spotCount: 0 };
-      }
-    }));
-
-    return scored
-      .filter(entry => entry.spotCount >= MIN_RELEVANT_REGION_SPOT_COUNT)
-      .sort((left, right) => right.spotCount - left.spotCount)
-      .slice(0, needed)
-      .map(({ areaCode, spotCount }) => ({
-        areaCode,
-        name: localizedRegionName(getRegionDefinition(areaCode), lang),
-        description: fallbackRegionDescription(cultureId, lang),
-        spotCount,
-        score: Math.min(100, 40 + spotCount * 2),
-      }));
+    return [...result].sort((left, right) => (right.spotCount ?? 0) - (left.spotCount ?? 0));
   }
 
   async function getRegionsByCulture(req, res) {
@@ -441,27 +433,9 @@ function createRegionsController(options = {}) {
         });
       }
       const cultureName = CULTURE_ID_TO_NAME[Number(rawCultureId)];
-      let items = result.items;
-      if (cultureName) {
-        const withLiveCounts = await attachLiveSpotCounts(result.items, cultureName);
-        items = withLiveCounts.filter(
-          item => (item.spotCount ?? 0) >= MIN_RELEVANT_REGION_SPOT_COUNT,
-        );
-
-        if (items.length < MIN_REGIONS_PER_CULTURE) {
-          const alreadyChecked = new Set(withLiveCounts.map(item => item.areaCode));
-          const extras = await collectFallbackRegions(
-            Number(rawCultureId),
-            cultureName,
-            alreadyChecked,
-            MIN_REGIONS_PER_CULTURE - items.length,
-            resolveLang(req),
-          );
-          items = [...items, ...extras];
-        }
-
-        items = [...items].sort((left, right) => (right.spotCount ?? 0) - (left.spotCount ?? 0));
-      }
+      const items = cultureName
+        ? applyReviewedSpotCounts(result.items, Number(rawCultureId), cultureName, resolveLang(req))
+        : result.items;
       setRegionDataStatusHeader(res, result.dataStatus);
       return res.json(items);
     } catch (error) {
@@ -585,6 +559,9 @@ function createRegionsController(options = {}) {
 const { getRegionsByCulture, getSpotsByRegion } = createRegionsController();
 
 module.exports = {
+  MIN_RELEVANT_REGION_SPOT_COUNT,
+  collectAllCulturePlaces,
+  countLiveCulturePlaces,
   createRegionsController,
   getRegionsByCulture,
   getSpotsByRegion,

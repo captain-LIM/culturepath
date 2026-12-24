@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
+  countLiveCulturePlaces,
   createRegionsController: createProductionRegionsController,
 } = require('../src/controllers/regionsController');
 const { ExternalApiError } = require('../src/utils/externalApiError');
@@ -16,6 +17,8 @@ const emptyPlaceUsageRepository = Object.freeze({
 function createRegionsController(options = {}) {
   return createProductionRegionsController({
     placeUsageRepository: emptyPlaceUsageRepository,
+    // 실제 config/regionSpotCounts.json에 테스트 결과가 좌우되지 않게 기본은 비운다.
+    regionSpotCounts: null,
     ...options,
   });
 }
@@ -71,136 +74,75 @@ test('returns the existing RegionItem body with a DataLab status header', async 
   assert.deepEqual(res.body, [item]);
 });
 
-test('overrides the curated spotCount with the live matching count', async () => {
-  const item = {
-    areaCode: 'seoul',
-    name: '서울',
-    description: '홍대·연남·망원 동네 책방 밀집지',
-    spotCount: 12,
-    score: 80,
+function failingPlacesService() {
+  const calls = { count: 0 };
+  return {
+    calls,
+    service: {
+      getAreaBasedPlaces: async () => { calls.count += 1; throw new Error('must not call TourAPI'); },
+      searchPlacesByKeyword: async () => { calls.count += 1; throw new Error('must not call TourAPI'); },
+    },
   };
+}
+
+const BOOKSTORE_SEOUL = {
+  areaCode: 'seoul',
+  name: '서울',
+  description: '홍대·연남·망원 동네 책방 밀집지',
+  spotCount: 12,
+  score: 80,
+};
+
+test('uses the reviewed spotCount snapshot without calling TourAPI', async () => {
+  const places = failingPlacesService();
   const controller = createRegionsController({
     regionScoreService: {
-      getRegionsByCulture: async () => ({ items: [item], dataStatus: 'HIT' }),
+      getRegionsByCulture: async () => ({ items: [BOOKSTORE_SEOUL], dataStatus: 'HIT' }),
     },
-    placesService: {
-      getAreaBasedPlaces: async () => ({
-        items: [
-          tourPlace({ contentId: '1', title: '독립서점 위트앤시니컬', lclsSystmCodes: [] }),
-          tourPlace({ contentId: '2', title: '소수책방', lclsSystmCodes: [] }),
-          tourPlace({ contentId: '3', title: '대오서점', lclsSystmCodes: [] }),
-        ],
-        pagination: { pageNo: 1, numOfRows: 50, totalCount: 3 },
-        cacheStatus: 'HIT',
-      }),
-      searchPlacesByKeyword: async () => ({
-        items: [],
-        pagination: { pageNo: 1, numOfRows: 50, totalCount: 0 },
-        cacheStatus: 'HIT',
-      }),
-    },
+    placesService: places.service,
+    regionSpotCounts: { counts: { '독립서점·책방': { seoul: 7, gangneung: 4, jeonju: 3 } } },
   });
   const res = response();
 
   await controller.getRegionsByCulture({ params: { id: '1' } }, res);
 
-  assert.equal(res.body[0].spotCount, 3);
-  assert.notEqual(res.body[0].spotCount, item.spotCount);
+  assert.equal(res.statusCode, 200);
+  assert.equal(places.calls.count, 0, '문화별 지역 목록은 TourAPI를 부르지 않는다');
+  assert.equal(res.body.find(item => item.areaCode === 'seoul').spotCount, 7);
 });
 
-test('drops regions whose live matching count falls below the relevance floor', async () => {
-  const popularEnough = {
-    areaCode: 'seoul',
-    name: '서울',
-    description: '홍대·연남·망원 동네 책방 밀집지',
-    spotCount: 12,
-    score: 80,
-  };
+test('drops regions whose reviewed count falls below the relevance floor', async () => {
   const tooSparse = {
     areaCode: 'gangneung',
     name: '강릉',
     description: '안목해변 책방거리·북스테이 성지',
-    spotCount: 1,
+    spotCount: 12,
     score: 92,
   };
   const controller = createRegionsController({
     regionScoreService: {
-      getRegionsByCulture: async () => ({
-        items: [popularEnough, tooSparse],
-        dataStatus: 'HIT',
-      }),
+      getRegionsByCulture: async () => ({ items: [BOOKSTORE_SEOUL, tooSparse], dataStatus: 'HIT' }),
     },
-    placesService: {
-      getAreaBasedPlaces: async options => ({
-        items: options.lDongRegnCd === '11'
-          ? [
-              tourPlace({ contentId: '1', title: '독립서점 위트앤시니컬', lclsSystmCodes: [] }),
-              tourPlace({ contentId: '2', title: '소수책방', lclsSystmCodes: [] }),
-              tourPlace({ contentId: '3', title: '대오서점', lclsSystmCodes: [] }),
-            ]
-          : [tourPlace({ contentId: '4', title: '고래책방', lclsSystmCodes: [] })],
-        pagination: { pageNo: 1, numOfRows: 50, totalCount: 3 },
-        cacheStatus: 'HIT',
-      }),
-      searchPlacesByKeyword: async () => ({
-        items: [],
-        pagination: { pageNo: 1, numOfRows: 50, totalCount: 0 },
-        cacheStatus: 'HIT',
-      }),
+    placesService: failingPlacesService().service,
+    regionSpotCounts: {
+      counts: { '독립서점·책방': { seoul: 5, gangneung: 1, jeonju: 4, tongyeong: 3 } },
     },
   });
   const res = response();
 
   await controller.getRegionsByCulture({ params: { id: '1' } }, res);
 
-  assert.deepEqual(res.body.map(item => item.areaCode), ['seoul']);
+  assert.equal(res.body.some(item => item.areaCode === 'gangneung'), false);
+  assert.deepEqual(res.body.map(item => item.areaCode), ['seoul', 'jeonju', 'tongyeong']);
 });
 
-test('expands beyond curated candidates to reach the minimum region count', async () => {
-  // 독립서점·책방 큐레이션 후보는 서울(관련도 충족) 하나뿐이라고 가정한다.
-  // 최소 3개 지역을 채우려면 큐레이션 안 된 지역들도 실시간 확인해야 한다.
-  const onlyCuratedRegion = {
-    areaCode: 'seoul',
-    name: '서울',
-    description: '홍대·연남·망원 동네 책방 밀집지',
-    spotCount: 12,
-    score: 80,
-  };
+test('expands beyond curated candidates with reviewed counts to reach the minimum region count', async () => {
   const controller = createRegionsController({
     regionScoreService: {
-      getRegionsByCulture: async () => ({
-        items: [onlyCuratedRegion],
-        dataStatus: 'HIT',
-      }),
+      getRegionsByCulture: async () => ({ items: [BOOKSTORE_SEOUL], dataStatus: 'HIT' }),
     },
-    placesService: {
-      getAreaBasedPlaces: async options => {
-        // 서울(관련도 충족), 강릉(관련도 충족, 큐레이션 밖), 그 외(전부 미달)
-        const items = options.lDongRegnCd === '11'
-          ? Array.from({ length: 5 }, (_, i) => tourPlace({
-              contentId: `seoul-${i}`,
-              title: `독립서점 ${i}`,
-              lclsSystmCodes: [],
-            }))
-          : options.lDongRegnCd === '51' && options.lDongSignguCd === '150'
-            ? Array.from({ length: 3 }, (_, i) => tourPlace({
-                contentId: `gangneung-${i}`,
-                title: `강릉책방 ${i}`,
-                lclsSystmCodes: [],
-              }))
-            : [];
-        return {
-          items,
-          pagination: { pageNo: 1, numOfRows: 50, totalCount: items.length },
-          cacheStatus: 'HIT',
-        };
-      },
-      searchPlacesByKeyword: async () => ({
-        items: [],
-        pagination: { pageNo: 1, numOfRows: 50, totalCount: 0 },
-        cacheStatus: 'HIT',
-      }),
-    },
+    placesService: failingPlacesService().service,
+    regionSpotCounts: { counts: { '독립서점·책방': { seoul: 5, gangneung: 3, jeonju: 2 } } },
   });
   const res = response();
 
@@ -212,47 +154,12 @@ test('expands beyond curated candidates to reach the minimum region count', asyn
 });
 
 test('localizes fallback region name and description for non-Korean locales', async () => {
-  const onlyCuratedRegion = {
-    areaCode: 'seoul',
-    name: '서울',
-    description: '홍대·연남·망원 동네 책방 밀집지',
-    spotCount: 12,
-    score: 80,
-  };
   const controller = createRegionsController({
     regionScoreService: {
-      getRegionsByCulture: async () => ({
-        items: [onlyCuratedRegion],
-        dataStatus: 'HIT',
-      }),
+      getRegionsByCulture: async () => ({ items: [BOOKSTORE_SEOUL], dataStatus: 'HIT' }),
     },
-    placesService: {
-      getAreaBasedPlaces: async options => {
-        const items = options.lDongRegnCd === '11'
-          ? Array.from({ length: 5 }, (_, i) => tourPlace({
-              contentId: `seoul-${i}`,
-              title: `독립서점 ${i}`,
-              lclsSystmCodes: [],
-            }))
-          : options.lDongRegnCd === '51' && options.lDongSignguCd === '150'
-            ? Array.from({ length: 3 }, (_, i) => tourPlace({
-                contentId: `gangneung-${i}`,
-                title: `강릉책방 ${i}`,
-                lclsSystmCodes: [],
-              }))
-            : [];
-        return {
-          items,
-          pagination: { pageNo: 1, numOfRows: 50, totalCount: items.length },
-          cacheStatus: 'HIT',
-        };
-      },
-      searchPlacesByKeyword: async () => ({
-        items: [],
-        pagination: { pageNo: 1, numOfRows: 50, totalCount: 0 },
-        cacheStatus: 'HIT',
-      }),
-    },
+    placesService: failingPlacesService().service,
+    regionSpotCounts: { counts: { '독립서점·책방': { seoul: 5, gangneung: 3 } } },
   });
   const res = response();
 
@@ -266,108 +173,80 @@ test('localizes fallback region name and description for non-Korean locales', as
   assert.equal(fallback.description, 'Indie Bookstores spots');
 });
 
-test('sums the live spotCount across multiple pages when the first page is full', async () => {
-  const item = {
-    areaCode: 'seoul',
-    name: '서울',
-    description: '홍대·연남·망원 동네 책방 밀집지',
-    spotCount: 12,
-    score: 80,
-  };
+test('keeps curated counts for regions missing from the snapshot', async () => {
   const controller = createRegionsController({
     regionScoreService: {
-      getRegionsByCulture: async () => ({ items: [item], dataStatus: 'HIT' }),
+      getRegionsByCulture: async () => ({ items: [BOOKSTORE_SEOUL], dataStatus: 'HIT' }),
     },
-    placesService: {
-      getAreaBasedPlaces: async options => {
-        if (options.pageNo === 1) {
-          const items = Array.from({ length: 50 }, (_, index) =>
-            tourPlace({
-              contentId: String(index + 1),
-              title: `독립서점 ${index + 1}`,
-              lclsSystmCodes: [],
-            }),
-          );
-          return {
-            items,
-            pagination: { pageNo: 1, numOfRows: 50, totalCount: 60 },
-            cacheStatus: 'HIT',
-          };
-        }
-        const items = Array.from({ length: 10 }, (_, index) =>
-          tourPlace({
-            contentId: String(index + 51),
-            title: `독립서점 ${index + 51}`,
-            lclsSystmCodes: [],
-          }),
-        );
-        return {
-          items,
-          pagination: { pageNo: 2, numOfRows: 50, totalCount: 60 },
-          cacheStatus: 'HIT',
-        };
-      },
-      searchPlacesByKeyword: async () => ({
-        items: [],
-        pagination: { pageNo: 1, numOfRows: 50, totalCount: 0 },
-        cacheStatus: 'HIT',
-      }),
-    },
+    placesService: failingPlacesService().service,
+    regionSpotCounts: { counts: { '독립서점·책방': { gangneung: 4 } } },
   });
   const res = response();
 
   await controller.getRegionsByCulture({ params: { id: '1' } }, res);
 
-  assert.equal(res.body[0].spotCount, 60);
+  assert.equal(res.body.find(item => item.areaCode === 'seoul').spotCount, 12);
 });
 
-test('restores the live spotCount with an unfiltered fallback after a later official page fails', async () => {
-  const curatedRegions = [
-    { areaCode: 'seoul', name: '서울', description: '서울 음악', spotCount: 1, score: 90 },
-    { areaCode: 'tongyeong', name: '통영', description: '통영 음악', spotCount: 1, score: 80 },
-    { areaCode: 'gangneung', name: '강릉', description: '강릉 음악', spotCount: 1, score: 70 },
-  ];
-  const controller = createRegionsController({
-    regionScoreService: {
-      getRegionsByCulture: async () => ({ items: curatedRegions, dataStatus: 'HIT' }),
+test('countLiveCulturePlaces sums matching places across multiple pages', async () => {
+  const service = {
+    getAreaBasedPlaces: async options => {
+      const offset = options.pageNo === 1 ? 0 : 50;
+      const length = options.pageNo === 1 ? 50 : 10;
+      return {
+        items: Array.from({ length }, (_, index) => tourPlace({
+          contentId: String(offset + index + 1),
+          title: `독립서점 ${offset + index + 1}`,
+          lclsSystmCodes: [],
+        })),
+        pagination: { pageNo: options.pageNo, numOfRows: 50, totalCount: 60 },
+        cacheStatus: 'HIT',
+      };
     },
-    placesService: {
-      getAreaBasedPlaces: async options => {
-        const isSeoul = options.lDongRegnCd === '11';
-        const isOfficial = options.lclsSystm3 === 'VE060100';
-        if (isSeoul && isOfficial && options.pageNo === 2) {
-          throw new ExternalApiError('official page timed out', {
-            code: 'TIMEOUT',
-            retryable: true,
-          });
-        }
-        const count = isSeoul && isOfficial ? 50 : isOfficial ? 5 : 1;
-        const prefix = isOfficial ? 'official' : 'fallback';
-        const items = Array.from({ length: count }, (_, index) => tourPlace({
+    searchPlacesByKeyword: async () => ({ items: [], cacheStatus: 'HIT' }),
+  };
+
+  const count = await countLiveCulturePlaces(
+    service,
+    { lDongRegnCd: '11' },
+    '독립서점·책방',
+    { warn() {} },
+  );
+
+  assert.equal(count, 60);
+});
+
+test('countLiveCulturePlaces restores counts with an unfiltered fallback after a later official page fails', async () => {
+  const service = {
+    getAreaBasedPlaces: async options => {
+      const isSeoul = options.lDongRegnCd === '11';
+      const isOfficial = options.lclsSystm3 === 'VE060100';
+      if (isSeoul && isOfficial && options.pageNo === 2) {
+        throw new ExternalApiError('official page timed out', { code: 'TIMEOUT', retryable: true });
+      }
+      const count = isSeoul && isOfficial ? 50 : isOfficial ? 5 : 1;
+      const prefix = isOfficial ? 'official' : 'fallback';
+      return {
+        items: Array.from({ length: count }, (_, index) => tourPlace({
           contentId: `${options.lDongRegnCd}-${prefix}-${index + 1}`,
           title: isOfficial ? `공식 공연장 ${index + 1}` : '서울 지역 음악당',
           lclsSystmCodes: isOfficial ? ['VE', 'VE06', 'VE060100'] : ['VE'],
           cultures: ['음악'],
           category: '음악',
-        }));
-        return {
-          items,
-          pagination: { pageNo: options.pageNo, numOfRows: 50, totalCount: count },
-          cacheStatus: 'HIT',
-        };
-      },
-      searchPlacesByKeyword: async () => ({ items: [], cacheStatus: 'HIT' }),
+        })),
+        pagination: { pageNo: options.pageNo, numOfRows: 50, totalCount: count },
+        cacheStatus: 'HIT',
+      };
     },
-    logger: { warn() {}, error() {} },
-  });
-  const res = response();
+    searchPlacesByKeyword: async () => ({ items: [], cacheStatus: 'HIT' }),
+  };
+  const logger = { warn() {}, error() {} };
 
-  await controller.getRegionsByCulture({ params: { id: '3' } }, res);
-
-  assert.equal(res.statusCode, 200);
-  assert.equal(res.body.find(item => item.areaCode === 'seoul').spotCount, 51);
-  assert.equal(res.body.find(item => item.areaCode === 'tongyeong').spotCount, 5);
-  assert.equal(res.body.find(item => item.areaCode === 'gangneung').spotCount, 5);
+  assert.equal(await countLiveCulturePlaces(service, { lDongRegnCd: '11' }, '음악', logger), 51);
+  assert.equal(
+    await countLiveCulturePlaces(service, { lDongRegnCd: '48', lDongSignguCd: '220' }, '음악', logger),
+    5,
+  );
 });
 
 test('preserves region 404 and handles unexpected controller failures', async () => {

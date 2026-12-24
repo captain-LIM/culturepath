@@ -10,6 +10,10 @@ const DEFAULTS = Object.freeze({
   timeoutMs: 8000,
   maxRetries: 1,
   retryDelayMs: 200,
+  // NCP Gateway 제한(초당 5회)보다 여유 있게 동시 3개·초당 4회 이하로 보낸다.
+  maxConcurrent: 3,
+  minIntervalMs: 250,
+  maxQueueWaitMs: 10000,
   tourApiBaseUrl: 'https://apis.data.go.kr/B551011/KorService2',
   tourApiEngBaseUrl: 'https://apis.data.go.kr/B551011/EngService2',
   tourApiJpnBaseUrl: 'https://apis.data.go.kr/B551011/JpnService2',
@@ -45,6 +49,20 @@ function getExternalApiConfig(env = process.env) {
       env.EXTERNAL_API_RETRY_DELAY_MS,
       DEFAULTS.retryDelayMs,
     ),
+    rateLimit: {
+      maxConcurrent: parsePositiveInteger(
+        env.PUBLIC_DATA_MAX_CONCURRENCY,
+        DEFAULTS.maxConcurrent,
+      ),
+      minIntervalMs: parseNonNegativeInteger(
+        env.PUBLIC_DATA_MIN_INTERVAL_MS,
+        DEFAULTS.minIntervalMs,
+      ),
+      maxQueueWaitMs: parseNonNegativeInteger(
+        env.PUBLIC_DATA_MAX_QUEUE_WAIT_MS,
+        DEFAULTS.maxQueueWaitMs,
+      ),
+    },
     services: {
       tour: {
         name: 'tour',
