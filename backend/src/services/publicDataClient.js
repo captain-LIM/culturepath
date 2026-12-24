@@ -3,6 +3,7 @@
 const { getExternalApiConfig } = require('../config/externalApis');
 const { ExternalApiError, publicDataErrorContext } = require('../utils/externalApiError');
 const { resolvePublicDataTransport } = require('../config/publicDataTransport');
+const { getSharedRateLimiter } = require('./publicDataRateLimiter');
 const {
   normalizePublicDataResponse,
 } = require('../utils/normalizePublicDataResponse');
@@ -51,6 +52,7 @@ function createPublicDataClient(options) {
     fetchImpl = globalThis.fetch,
     logger = console,
     gateway,
+    rateLimiter = null,
   } = options || {};
 
   const normalizedKey = normalizeServiceKey(apiKey);
@@ -219,13 +221,19 @@ function createPublicDataClient(options) {
 
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await execute(operation, url);
+        return await (rateLimiter
+          ? rateLimiter.schedule(() => execute(operation, url), {
+              service: serviceName,
+              operation,
+            })
+          : execute(operation, url));
       } catch (error) {
         if (!(error instanceof ExternalApiError)) {
           throw error;
         }
 
-        if (!error.retryable || attempt >= retryLimit) {
+        // 대기열에서 이미 오래 기다린 요청은 다시 줄을 세워도 더 늦어질 뿐이다.
+        if (!error.retryable || attempt >= retryLimit || error.code === 'RATE_LIMITED') {
           throw error;
         }
 
@@ -255,11 +263,22 @@ function createConfiguredPublicDataClient(serviceKey, options = {}) {
     });
   }
 
+  const gatewayServices = config.gateway?.enabled ? config.gateway.services || [] : [];
+  // NCP Gateway를 거치는 서비스들은 하나의 Gateway 초당 제한을 공유하므로 같은
+  // 대기열을 쓰고, 공공데이터포털로 직접 가는 서비스는 서비스별로 나눈다.
+  const limiterKey = gatewayServices.includes(service.name)
+    ? 'ncp-gateway'
+    : `direct:${service.name}`;
+  const rateLimiter = options.rateLimiter === undefined
+    ? getSharedRateLimiter(limiterKey, config.rateLimit)
+    : options.rateLimiter;
+
   return createPublicDataClient({
     serviceName: service.name,
     baseUrl: service.baseUrl,
     apiKey: service.apiKey || config.apiKey,
     gateway: config.gateway,
+    rateLimiter,
     mobileOs: config.mobileOs,
     mobileApp: config.mobileApp,
     timeoutMs: config.timeoutMs,

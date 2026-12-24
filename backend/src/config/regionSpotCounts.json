@@ -1,0 +1,127 @@
+{
+  "generatedAt": "2026-12-24T14:06:27.402Z",
+  "minRelevantSpotCount": 3,
+  "source": "TourAPI KorService2 via collectAllCulturePlaces",
+  "counts": {
+    "독립서점·책방": {
+      "seoul": 5,
+      "gangneung": 1,
+      "jeonju": 0,
+      "tongyeong": 1,
+      "chuncheon": 1,
+      "pohang": 0,
+      "andong": 0,
+      "hadong": 0,
+      "gunsan": 2,
+      "mokpo": 0
+    },
+    "문학": {
+      "seoul": 3,
+      "gangneung": 1,
+      "jeonju": 0,
+      "tongyeong": 3,
+      "chuncheon": 2,
+      "pohang": 0,
+      "andong": 1,
+      "hadong": 2,
+      "gunsan": 1,
+      "mokpo": 0
+    },
+    "음악": {
+      "seoul": 110,
+      "gangneung": 0,
+      "jeonju": 5,
+      "tongyeong": 4,
+      "chuncheon": 3,
+      "pohang": 3,
+      "andong": 3,
+      "hadong": 1,
+      "gunsan": 0,
+      "mokpo": 0
+    },
+    "전통주·양조장": {
+      "seoul": 4,
+      "gangneung": 0,
+      "jeonju": 2,
+      "tongyeong": 0,
+      "chuncheon": 1,
+      "pohang": 0,
+      "andong": 2,
+      "hadong": 0,
+      "gunsan": 0,
+      "mokpo": 0
+    },
+    "로컬 미식": {
+      "seoul": 5,
+      "gangneung": 1,
+      "jeonju": 2,
+      "tongyeong": 5,
+      "chuncheon": 2,
+      "pohang": 0,
+      "andong": 2,
+      "hadong": 2,
+      "gunsan": 2,
+      "mokpo": 0
+    },
+    "공예·공방": {
+      "seoul": 18,
+      "gangneung": 3,
+      "jeonju": 9,
+      "tongyeong": 1,
+      "chuncheon": 5,
+      "pohang": 1,
+      "andong": 3,
+      "hadong": 0,
+      "gunsan": 0,
+      "mokpo": 0
+    },
+    "근대 문화유산": {
+      "seoul": 13,
+      "gangneung": 0,
+      "jeonju": 0,
+      "tongyeong": 0,
+      "chuncheon": 0,
+      "pohang": 1,
+      "andong": 0,
+      "hadong": 0,
+      "gunsan": 6,
+      "mokpo": 0
+    },
+    "미술·갤러리": {
+      "seoul": 133,
+      "gangneung": 5,
+      "jeonju": 6,
+      "tongyeong": 2,
+      "chuncheon": 2,
+      "pohang": 1,
+      "andong": 1,
+      "hadong": 0,
+      "gunsan": 3,
+      "mokpo": 0
+    },
+    "영화·애니메이션": {
+      "seoul": 1,
+      "gangneung": 1,
+      "jeonju": 5,
+      "tongyeong": 0,
+      "chuncheon": 1,
+      "pohang": 0,
+      "andong": 0,
+      "hadong": 0,
+      "gunsan": 2,
+      "mokpo": 0
+    },
+    "커피·카페": {
+      "seoul": 264,
+      "gangneung": 121,
+      "jeonju": 22,
+      "tongyeong": 26,
+      "chuncheon": 29,
+      "pohang": 28,
+      "andong": 9,
+      "hadong": 15,
+      "gunsan": 21,
+      "mokpo": 0
+    }
+  }
+}
