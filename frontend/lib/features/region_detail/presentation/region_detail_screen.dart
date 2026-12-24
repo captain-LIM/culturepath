@@ -13,6 +13,7 @@ import '../data/spot_model.dart';
 import '../data/spots_repository.dart';
 import 'widgets/spot_card.dart';
 import '../../../shared/widgets/tour_data_attribution.dart';
+import '../../place_detail/presentation/place_detail_screen.dart';
 
 // keepAlive를 쓰지 않는다 — 이전에 이 provider가 keepAlive를 걸고 있어서,
 // 백엔드 번역 로직을 아무리 고쳐도 앱을 완전히 재시작하기 전까지는 이미
@@ -73,7 +74,7 @@ class _RegionDetailScreenState extends ConsumerState<RegionDetailScreen> {
 
   Future<void> _openPlaceDetail(SpotItem spot) async {
     final selected = await context.push<PlaceItem>(
-      '/places/${spot.contentId}',
+      placeDetailLocation(spot.contentId, selectForCourse: true),
       extra: _toPlaceItem(spot),
     );
     if (selected != null && mounted && !_basketIds.contains(selected.contentId)) {

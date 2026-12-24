@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:culturepath/features/course_builder/data/place_item.dart';
 import 'package:culturepath/features/culture_detail/data/region_model.dart';
 import 'package:culturepath/features/home/data/culture_model.dart';
+import 'package:culturepath/features/course_builder/presentation/course_builder_screen.dart';
 import 'package:culturepath/features/place_detail/data/place_detail_model.dart';
 import 'package:culturepath/features/place_detail/data/place_detail_repository.dart';
 import 'package:culturepath/features/place_detail/presentation/place_detail_screen.dart';
@@ -87,7 +88,9 @@ class _RoutingRepository extends PlaceDetailRepository {
 }
 
 class _SelectionHost extends StatefulWidget {
-  const _SelectionHost();
+  final bool selectForCourse;
+
+  const _SelectionHost({this.selectForCourse = true});
 
   @override
   State<_SelectionHost> createState() => _SelectionHostState();
@@ -98,7 +101,7 @@ class _SelectionHostState extends State<_SelectionHost> {
 
   Future<void> _open() async {
     final result = await context.push<PlaceItem>(
-      '/places/1',
+      placeDetailLocation('1', selectForCourse: widget.selectForCourse),
       extra: const PlaceItem(
         contentId: '1',
         title: '기준 장소',
@@ -126,15 +129,19 @@ class _SelectionHostState extends State<_SelectionHost> {
       );
 }
 
-GoRouter _router(PlaceDetailRepository repository) => GoRouter(
+GoRouter _router(PlaceDetailRepository repository, {bool selectForCourse = true}) => GoRouter(
       routes: [
-        GoRoute(path: '/', builder: (_, _) => const _SelectionHost()),
+        GoRoute(
+          path: '/',
+          builder: (_, _) => _SelectionHost(selectForCourse: selectForCourse),
+        ),
         GoRoute(
           path: '/places/:id',
           builder: (_, state) => PlaceDetailScreen(
             contentId: state.pathParameters['id']!,
             initialPlace: state.extra as PlaceItem?,
             repository: repository,
+            returnsSelection: state.uri.queryParameters['pick'] == '1',
           ),
         ),
       ],
@@ -167,6 +174,7 @@ GoRouter _regionRouter(PlaceDetailRepository repository) => GoRouter(
             contentId: state.pathParameters['id']!,
             initialPlace: state.extra as PlaceItem?,
             repository: repository,
+            returnsSelection: state.uri.queryParameters['pick'] == '1',
           ),
         ),
       ],
@@ -282,5 +290,31 @@ void main() {
 
     expect(find.text('연관 장소 2'), findsOneWidget);
     expect(find.byKey(const ValueKey('open-detail')), findsOneWidget);
+  });
+
+  testWidgets('starts a new course when opened from a screen that does not take a result',
+      (tester) async {
+    // 홈 검색·AI 장소 카드·코스 화면처럼 결과를 받지 않는 곳에서 연 상세.
+    final router = _router(_RoutingRepository(), selectForCourse: false);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(_localizedRouter(router));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('open-detail')));
+    await tester.pumpAndSettle();
+    final scrollable = find.byWidgetPredicate(
+      (widget) => widget is Scrollable &&
+          (widget.axisDirection == AxisDirection.down ||
+              widget.axisDirection == AxisDirection.up),
+    ).last;
+    final addButton = find.text('이 장소를 코스에 담기');
+    await tester.scrollUntilVisible(addButton, 300, scrollable: scrollable);
+    await tester.pumpAndSettle();
+    await tester.tap(addButton.hitTestable());
+    await tester.pumpAndSettle();
+
+    // 예전에는 화면만 닫히고 아무 일도 일어나지 않았다.
+    expect(find.byType(CourseBuilderScreen), findsOneWidget);
+    expect(find.text('선택 없음'), findsNothing);
   });
 }
