@@ -132,8 +132,11 @@ void main() {
     final image = tester.widget<CachedNetworkImage>(finder);
     expect(image.memCacheWidth, lessThanOrEqualTo(1600));
     expect(image.memCacheHeight, lessThanOrEqualTo(1600));
-    expect(image.maxWidthDiskCache, 1600);
-    expect(image.maxHeightDiskCache, 1600);
+    // 사진을 줄여 다시 인코딩한 사본을 기기에 남기지 않는다(공공누리 제3유형 변경 금지).
+    expect(image.maxWidthDiskCache, isNull);
+    expect(image.maxHeightDiskCache, isNull);
+    // 기기 보관은 1일짜리 전용 캐시를 쓴다.
+    expect(image.cacheManager, same(placeImageCacheManager));
     final placeholder = image.placeholder!(
       tester.element(finder),
       image.imageUrl,

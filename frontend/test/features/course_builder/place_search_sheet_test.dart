@@ -180,4 +180,18 @@ void main() {
 
     expect(find.text('검색 결과가 없습니다'), findsOneWidget);
   });
+
+  testWidgets('shows the KTO attribution under search results', (tester) async {
+    await _pumpSheet(tester, (q) async => [_place('경복궁')]);
+
+    await tester.enterText(find.byType(TextField), '경복궁');
+    await tester.pump(_debounce);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('tour-data-attribution')), findsOneWidget);
+    expect(
+      find.text('출처: ⓒ한국관광공사 · 데이터 제공: ⓒ한국관광콘텐츠랩'),
+      findsOneWidget,
+    );
+  });
 }

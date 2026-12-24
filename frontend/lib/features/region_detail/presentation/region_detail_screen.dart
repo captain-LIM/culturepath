@@ -12,6 +12,7 @@ import '../data/region_model.dart';
 import '../data/spot_model.dart';
 import '../data/spots_repository.dart';
 import 'widgets/spot_card.dart';
+import '../../../shared/widgets/tour_data_attribution.dart';
 
 // keepAlive를 쓰지 않는다 — 이전에 이 provider가 keepAlive를 걸고 있어서,
 // 백엔드 번역 로직을 아무리 고쳐도 앱을 완전히 재시작하기 전까지는 이미
@@ -210,6 +211,8 @@ class _RegionDetailScreenState extends ConsumerState<RegionDetailScreen> {
                         ),
                       ),
               ),
+              if ((spotsAsync.valueOrNull ?? const []).isNotEmpty)
+                const SliverToBoxAdapter(child: TourDataAttribution()),
               // 하단 바가 콘텐츠를 가리지 않도록 여백 추가
               SliverToBoxAdapter(child: SizedBox(height: hasBasket ? 96 : 32)),
             ],
