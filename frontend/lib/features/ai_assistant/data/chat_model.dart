@@ -4,6 +4,10 @@ class ChatSource {
   final String address;
   final String category;
   final String region;
+  final double? latitude;
+  final double? longitude;
+  final String? imageUrl;
+  final String? thumbnailUrl;
 
   const ChatSource({
     required this.contentId,
@@ -11,6 +15,10 @@ class ChatSource {
     required this.address,
     required this.category,
     required this.region,
+    this.latitude,
+    this.longitude,
+    this.imageUrl,
+    this.thumbnailUrl,
   });
 
   factory ChatSource.fromJson(Map<String, dynamic> json) {
@@ -26,6 +34,10 @@ class ChatSource {
       address: (json['address'] as String? ?? '').trim(),
       category: (json['category'] as String? ?? '').trim(),
       region: (json['region'] as String? ?? '').trim(),
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      imageUrl: json['imageUrl'] as String?,
+      thumbnailUrl: json['thumbnailUrl'] as String?,
     );
   }
 }
