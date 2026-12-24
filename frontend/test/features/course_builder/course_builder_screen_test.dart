@@ -144,10 +144,11 @@ void main() {
 
     // 첫 장소를 두 번째 장소 아래로 끌어 놓으면 ReorderableListView는 newIndex=2를 준다.
     final list = tester.widget<ReorderableListView>(find.byType(ReorderableListView));
-    // CI(Flutter 3.41)에서는 non-null, 최신 Flutter에서는 nullable이라 nullable 변수로 받는다.
+    // onReorder는 CI(Flutter 3.41)에서는 non-null, 최신 Flutter에서는 nullable이라
+    // 어느 쪽 타입으로 받아도 다른 버전에서 lint가 난다. dynamic으로 받아 호출한다.
     // ignore: deprecated_member_use
-    final void Function(int, int)? onReorder = list.onReorder;
-    onReorder?.call(0, 2);
+    final dynamic onReorder = list.onReorder;
+    onReorder(0, 2);
     await tester.pump();
 
     final ids = container
