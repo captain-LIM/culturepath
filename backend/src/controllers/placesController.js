@@ -60,6 +60,13 @@ function setCacheStatusHeader(res, cacheStatus) {
 
 const publicError = publicPlaceError;
 
+// 한글 호환 자모(ㄱ~ㅎ, ㅏ~ㅣ)는 IME가 음절을 조합하는 도중에만 단독으로 나타난다.
+const INCOMPLETE_HANGUL_PATTERN = /[ㄱ-ㆎ]/;
+
+function hasIncompleteHangul(value) {
+  return INCOMPLETE_HANGUL_PATTERN.test(String(value || ''));
+}
+
 function createPlacesController(options = {}) {
   const service =
     options.placesService ||
@@ -96,6 +103,13 @@ function createPlacesController(options = {}) {
           service: 'tour',
           operation: 'placesSearch',
         });
+      }
+      // 한글 입력 중에는 '경ㅂ', '경복ㄱ'처럼 조합이 끝나지 않은 자모가 섞인 검색어가
+      // 키 입력마다 들어온다. 이런 검색어는 TourAPI에서 결과가 나올 수 없으므로
+      // 외부 호출과 할당량을 쓰지 않고 빈 결과를 바로 돌려준다.
+      if (query && hasIncompleteHangul(query)) {
+        setPaginationHeaders(res, { pageNo: 1, numOfRows: 0, totalCount: 0 }, 0);
+        return res.json([]);
       }
 
       const request = {

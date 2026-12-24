@@ -275,6 +275,8 @@
   "place_search_title": "장소 추가",
   "place_search_hint": "장소 이름, 주소로 검색",
   "place_no_results": "검색 결과가 없습니다",
+  "place_search_min_length": "장소 이름을 2글자 이상 입력해 주세요",
+  "place_search_error": "검색 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.",
 
   "place_detail_title_fallback": "관광지 상세",
   "place_detail_generic": "관광지",

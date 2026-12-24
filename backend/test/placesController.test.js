@@ -484,3 +484,38 @@ test('maps internal external-api failures to stable public errors', () => {
   assert.equal(unknown.body.code, 'INTERNAL_ERROR');
   assert.doesNotMatch(unknown.body.message, /secret/);
 });
+
+test('searchPlaces skips TourAPI for keywords with Hangul still being composed', async () => {
+  for (const q of ['경ㅂ', '경복ㄱ', 'ㄱㄱ', '박경ㄹ']) {
+    let calls = 0;
+    const controller = createPlacesController({
+      placesService: {
+        searchPlacesByKeyword: async () => { calls += 1; return { items: [], pagination: {} }; },
+        getAreaBasedPlaces: async () => { calls += 1; return { items: [], pagination: {} }; },
+      },
+    });
+    const res = createResponse();
+    await controller.searchPlaces({ query: { q } }, res);
+    assert.equal(res.statusCode, 200, q);
+    assert.deepEqual(res.body, [], q);
+    assert.equal(res.headers['X-Total-Count'], 0, q);
+    assert.equal(calls, 0, `${q}: 조합 중인 검색어는 외부 호출을 하지 않는다`);
+  }
+});
+
+test('searchPlaces still calls TourAPI for complete Hangul syllables', async () => {
+  const keywords = [];
+  const controller = createPlacesController({
+    placesService: {
+      searchPlacesByKeyword: async request => {
+        keywords.push(request.keyword);
+        return { items: [place()], pagination: { pageNo: 1, numOfRows: 20, totalCount: 1 } };
+      },
+    },
+  });
+  const res = createResponse();
+  await controller.searchPlaces({ query: { q: '경복궁' } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(keywords, ['경복궁']);
+  assert.equal(res.body.length, 1);
+});

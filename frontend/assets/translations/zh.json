@@ -275,6 +275,8 @@
   "place_search_title": "添加地点",
   "place_search_hint": "按地点名称或地址搜索",
   "place_no_results": "没有搜索结果",
+  "place_search_min_length": "请输入至少2个字的地点名称",
+  "place_search_error": "搜索时出现问题，请稍后重试。",
 
   "place_detail_title_fallback": "景点详情",
   "place_detail_generic": "景点",
