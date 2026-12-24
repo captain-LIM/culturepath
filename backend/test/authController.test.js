@@ -5,7 +5,7 @@ const test = require('node:test');
 const bcrypt = require('bcryptjs');
 const { OAuth2Client } = require('google-auth-library');
 const pool = require('../src/config/db');
-const { login, googleAuth } = require('../src/controllers/authController');
+const { login, googleAuth, migrateGuest } = require('../src/controllers/authController');
 
 function responseRecorder() {
   return {
@@ -154,4 +154,77 @@ test('google login rejects a token payload without a subject', async t => {
 
   assert.equal(res.statusCode, 401);
   assert.equal(queries.length, 0);
+});
+
+function migrationConnection(t) {
+  const queries = [];
+  let nextId = 100;
+  const state = { committed: 0, rolledBack: 0, released: 0 };
+  const connection = {
+    async beginTransaction() {},
+    async query(sql, params) {
+      queries.push({ sql, params });
+      if (sql.startsWith('INSERT INTO courses')) return [{ insertId: nextId++ }];
+      return [{ affectedRows: 1 }];
+    },
+    async commit() { state.committed += 1; },
+    async rollback() { state.rolledBack += 1; },
+    release() { state.released += 1; },
+  };
+  t.mock.method(pool, 'getConnection', async () => connection);
+  return { queries, state };
+}
+
+test('migrateGuest keeps place coordinates and image urls like a normal course save', async t => {
+  const { queries, state } = migrationConnection(t);
+  const res = responseRecorder();
+
+  await migrateGuest({
+    user: { id: 12 },
+    body: {
+      guestCourses: [{
+        title: '게스트 통영 코스',
+        description: '기기에 저장한 코스',
+        tracks: [{
+          trackNumber: 1,
+          places: [{
+            contentId: '2369504', title: '박경리 기념관', address: '통영시', category: '문학',
+            region: '통영', latitude: 34.8, longitude: 128.4,
+            imageUrl: 'https://tong.visitkorea.or.kr/a.jpg', thumbnailUrl: 'https://tong.visitkorea.or.kr/b.jpg',
+          }],
+        }],
+      }],
+    },
+  }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { migratedCount: 1, courseIds: [100] });
+  assert.equal(state.committed, 1);
+  const course = queries.find(q => q.sql.startsWith('INSERT INTO courses'));
+  assert.deepEqual(course.params, [12, '게스트 통영 코스', '기기에 저장한 코스']);
+  const track = queries.find(q => q.sql.includes('INSERT INTO course_tracks'));
+  assert.ok(track.params.includes(34.8) && track.params.includes(128.4), '좌표를 저장한다');
+  assert.ok(track.params.includes('https://tong.visitkorea.or.kr/a.jpg'), '사진 주소를 저장한다');
+});
+
+test('migrateGuest rejects oversized or malformed payloads without touching the database', async t => {
+  const { queries } = migrationConnection(t);
+  const tooMany = responseRecorder();
+  await migrateGuest({
+    user: { id: 12 },
+    body: { guestCourses: Array.from({ length: 21 }, () => ({ title: 'x', tracks: [] })) },
+  }, tooMany);
+  assert.equal(tooMany.statusCode, 400);
+
+  const badTrack = responseRecorder();
+  await migrateGuest({
+    user: { id: 12 },
+    body: { guestCourses: [{ title: 'x', tracks: [{ trackNumber: 9, places: [] }] }] },
+  }, badTrack);
+  assert.equal(badTrack.statusCode, 400);
+  assert.equal(queries.length, 0);
+
+  const empty = responseRecorder();
+  await migrateGuest({ user: { id: 12 }, body: { guestCourses: [] } }, empty);
+  assert.deepEqual(empty.body, { migratedCount: 0, courseIds: [] });
 });

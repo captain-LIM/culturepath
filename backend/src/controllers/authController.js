@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { OAuth2Client } = require('google-auth-library');
 const pool = require('../config/db');
+const { saveTracks } = require('./coursesController');
 
 const GOOGLE_CLIENT_IDS = [
   '793585667481-iu2hei6lm8j0askoilc37bl7qos01oms.apps.googleusercontent.com', // Android
@@ -70,51 +71,79 @@ async function login(req, res) {
 }
 
 // POST /auth/migrate-guest
-// 게스트가 로컬에 저장한 코스를 로그인 후 서버로 이관
+// 게스트가 기기에 저장한 코스를 로그인한 계정으로 옮긴다. 앱은 로그인·가입 직후 한 번
+// 호출하고 성공하면 기기의 게스트 코스를 지운다. 일반 코스 저장과 같은 saveTracks를
+// 써서 좌표·사진 주소까지 보존하고, 한 번에 옮길 수 있는 양을 제한한다.
+const MAX_GUEST_COURSES = 20;
+const MAX_GUEST_TRACKS = 3;
+const MAX_GUEST_PLACES_PER_TRACK = 20;
+
+function normalizeGuestCourse(course) {
+  if (!course || typeof course !== 'object' || Array.isArray(course)) return null;
+  const title = String(course.title || '').trim().slice(0, 255) || '게스트 코스';
+  const description = String(course.description || '').slice(0, 2000);
+  const tracks = Array.isArray(course.tracks) ? course.tracks : [];
+  if (tracks.length > MAX_GUEST_TRACKS) return null;
+  const normalizedTracks = [];
+  for (const track of tracks) {
+    const trackNumber = Number(track?.trackNumber || 1);
+    const places = Array.isArray(track?.places) ? track.places : [];
+    if (!Number.isInteger(trackNumber) || trackNumber < 1 || trackNumber > MAX_GUEST_TRACKS ||
+        places.length > MAX_GUEST_PLACES_PER_TRACK) {
+      return null;
+    }
+    normalizedTracks.push({
+      trackNumber,
+      places: places
+        .filter(place => place && typeof place.contentId === 'string' && place.contentId.trim())
+        .map(place => ({
+          contentId: place.contentId.trim().slice(0, 100),
+          title: String(place.title || '').slice(0, 255),
+          address: String(place.address || '').slice(0, 500),
+          category: String(place.category || '').slice(0, 100),
+          region: place.region == null ? null : String(place.region).slice(0, 100),
+          latitude: Number.isFinite(place.latitude) ? place.latitude : null,
+          longitude: Number.isFinite(place.longitude) ? place.longitude : null,
+          imageUrl: typeof place.imageUrl === 'string' ? place.imageUrl.slice(0, 500) : null,
+          thumbnailUrl: typeof place.thumbnailUrl === 'string' ? place.thumbnailUrl.slice(0, 500) : null,
+        })),
+    });
+  }
+  return { title, description, tracks: normalizedTracks };
+}
+
 async function migrateGuest(req, res) {
   const userId = req.user.id;
-  const { guestCourses } = req.body; // [{ title, tracks: [{contentId, sequence, stayMinutes, memo}] }]
+  const { guestCourses } = req.body || {};
 
   if (!Array.isArray(guestCourses) || guestCourses.length === 0) {
-    return res.json({ migratedCount: 0 });
+    return res.json({ migratedCount: 0, courseIds: [] });
+  }
+  if (guestCourses.length > MAX_GUEST_COURSES) {
+    return res.status(400).json({ message: `게스트 코스는 한 번에 ${MAX_GUEST_COURSES}개까지 옮길 수 있습니다.` });
+  }
+  const courses = guestCourses.map(normalizeGuestCourse);
+  if (courses.some(course => course == null)) {
+    return res.status(400).json({ message: '게스트 코스 형식이 올바르지 않습니다.' });
   }
 
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-
-    let migratedCount = 0;
-    for (const course of guestCourses) {
+    const courseIds = [];
+    for (const course of courses) {
       const [result] = await conn.query(
-        'INSERT INTO courses (user_id, title, area_code) VALUES (?, ?, ?)',
-        [userId, course.title || '게스트 코스', course.areaCode || null]
+        'INSERT INTO courses (user_id, title, description, is_public) VALUES (?, ?, ?, FALSE)',
+        [userId, course.title, course.description],
       );
-      const courseId = result.insertId;
-
-      if (Array.isArray(course.tracks)) {
-        for (const track of course.tracks) {
-          const places = track.places || [];
-          for (let i = 0; i < places.length; i++) {
-            const p = places[i];
-            await conn.query(
-              `INSERT INTO course_tracks
-                 (course_id, track_number, sequence, content_id, place_title, place_address, place_category, place_region)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-              [courseId, track.trackNumber || 1, i + 1,
-               p.contentId || null, p.title || null, p.address || null,
-               p.category || null, p.region || null]
-            );
-          }
-        }
-      }
-      migratedCount++;
+      await saveTracks(conn, result.insertId, course.tracks);
+      courseIds.push(result.insertId);
     }
-
     await conn.commit();
-    return res.json({ migratedCount });
+    return res.json({ migratedCount: courseIds.length, courseIds });
   } catch (err) {
     await conn.rollback();
-    console.error(err);
+    console.error('게스트 코스 이관 실패:', { errorName: err?.name || 'Error', code: err?.code || null });
     return res.status(500).json({ message: '마이그레이션 실패' });
   } finally {
     conn.release();
