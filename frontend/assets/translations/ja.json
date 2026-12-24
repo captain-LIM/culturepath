@@ -275,6 +275,8 @@
   "place_search_title": "場所を追加",
   "place_search_hint": "場所名・住所で検索",
   "place_no_results": "検索結果がありません",
+  "place_search_min_length": "場所の名前を2文字以上入力してください",
+  "place_search_error": "検索中に問題が発生しました。しばらくしてから再度お試しください。",
 
   "place_detail_title_fallback": "観光地詳細",
   "place_detail_generic": "観光地",

@@ -275,6 +275,8 @@
   "place_search_title": "Add Place",
   "place_search_hint": "Search by place name or address",
   "place_no_results": "No results found",
+  "place_search_min_length": "Enter at least 2 characters of a place name",
+  "place_search_error": "Something went wrong while searching. Please try again shortly.",
 
   "place_detail_title_fallback": "Place Details",
   "place_detail_generic": "Place",
