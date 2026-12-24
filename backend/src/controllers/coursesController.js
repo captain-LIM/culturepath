@@ -678,6 +678,7 @@ async function getMyProfile(req, res) {
 }
 
 module.exports = {
+  saveTracks,
   getPublicCourses, getFeed, getRanking,
   createCourse, getCourses, getCourse, updateCourse, deleteCourse,
   forkCourse, toggleLike, completeCourse, getMyCompletions, deleteCompletion, getMyProfile, getMyLikedCourses,

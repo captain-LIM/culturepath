@@ -35,3 +35,19 @@ test('defines localized safety guidance and a strict current-turn prompt instruc
   assert.match(responseLanguageInstruction('en'), /current response language overrides/i);
   assert.match(responseLanguageInstruction('ja'), /Japanese/);
 });
+
+test('withObjectParticle picks 을/를 from the final syllable', () => {
+  const { withObjectParticle, formatAiMessage } = require('../src/services/aiLocale');
+  assert.equal(withObjectParticle('박경리 기념관'), '박경리 기념관을');
+  assert.equal(withObjectParticle('전주'), '전주를');
+  assert.equal(withObjectParticle('강릉, 전주'), '강릉, 전주를');
+  assert.equal(withObjectParticle('카페 (2호점)'), '카페 (2호점)을(를)');
+  assert.equal(
+    formatAiMessage('movedSummary', 'ko', { titles: '박경리 기념관', day: 2 }),
+    '박경리 기념관을 Day 2로 옮긴 변경안입니다.',
+  );
+  assert.equal(
+    formatAiMessage('removedSummary', 'ko', { titles: '카페' }),
+    '카페를 코스에서 제외한 변경안입니다.',
+  );
+});

@@ -214,5 +214,63 @@ test('splits the cold-search budget fairly and preserves official candidates for
 
   assert.ok(calls <= MAX_CANDIDATE_SERVICE_CALLS);
   assert.deepEqual(result.items.map(item => item.contentId), ['100', '200']);
+  // 두 문화 모두 한도 안에서 끝나므로 부분 결과가 아니다.
+  assert.equal(result.partial, false);
+});
+
+test('finds a culture place that sits beyond the first page like the regions list does', async () => {
+  // 통영 지역 목록 1페이지 50건은 모두 문학과 무관하고, 문학 장소는 2페이지에 있다.
+  // 예전 AI 후보 수집은 1페이지 앞부분만 봐서 이 장소를 놓쳤다.
+  const filler = Array.from({ length: 50 }, (_, index) =>
+    place(String(1000 + index), `통영 식당 ${index}`, ['FD', 'FD01']));
+  const resolver = createAiCandidateResolver({
+    logger: { warn() {} },
+    placesService: {
+      async getAreaBasedPlaces(input) {
+        return {
+          items: input.pageNo === 1 ? filler : [place('2369504', '박경리 기념관', ['VE', 'VE07'])],
+          pagination: { pageNo: input.pageNo, numOfRows: 50, totalCount: 51 },
+          cacheStatus: 'HIT',
+        };
+      },
+      async searchPlacesByKeyword() {
+        return { items: [], pagination: { pageNo: 1, numOfRows: 50, totalCount: 0 }, cacheStatus: 'HIT' };
+      },
+    },
+  });
+
+  const result = await resolver.resolve({ region: 'tongyeong', cultures: ['문학'], limit: 10 });
+
+  assert.ok(result.items.some(item => item.contentId === '2369504'), '박경리 기념관을 찾아야 한다');
+});
+
+test('marks the result partial when the candidate call budget runs out', async () => {
+  let calls = 0;
+  const fullPage = pageNo => Array.from({ length: 50 }, (_, index) =>
+    place(String(pageNo * 100 + index), `전주 문학관 ${pageNo}-${index}`, ['VE', 'VE07']));
+  const resolver = createAiCandidateResolver({
+    logger: { warn() {} },
+    placesService: {
+      async getAreaBasedPlaces(input) {
+        calls += 1;
+        return { items: fullPage(input.pageNo), pagination: { pageNo: input.pageNo, numOfRows: 50, totalCount: 999 }, cacheStatus: 'HIT' };
+      },
+      async searchPlacesByKeyword(input) {
+        calls += 1;
+        return { items: fullPage(input.pageNo + 10), pagination: { pageNo: input.pageNo, numOfRows: 50, totalCount: 999 }, cacheStatus: 'HIT' };
+      },
+    },
+  });
+
+  // 두 문화를 함께 찾으면 문화당 한도가 절반(20회)이 되어, 전주(시군구 2개)의
+  // 지역 목록과 검색어 페이지를 모두 받기 전에 한도가 소진된다.
+  const result = await resolver.resolve({
+    region: 'jeonju',
+    cultures: ['문학', '독립서점·책방'],
+    limit: 10,
+  });
+
+  assert.ok(calls <= MAX_CANDIDATE_SERVICE_CALLS);
   assert.equal(result.partial, true);
+  assert.ok(result.items.length > 0);
 });

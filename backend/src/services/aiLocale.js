@@ -51,6 +51,8 @@ const TEXT = Object.freeze({
     mockChanged: '검증된 Mock 변경안입니다.',
     mockFailedSummary: 'Mock 모드에서 요청한 변경을 안전하게 적용할 수 없어 원본 코스를 유지했습니다.',
     mockFailedWarning: '현재 코스 구성과 편집 요청을 다시 확인해 주세요.',
+    editFailedSummary: '요청한 변경을 안전하게 적용할 수 없어 원본 코스를 유지했습니다.',
+    editAlreadyApplied: '요청한 장소가 이미 그 위치에 있어 바꿀 내용이 없습니다.',
   },
   en: {
     ratingGuidance: 'TourAPI does not provide reliable rating data, so I cannot recommend places by rating. I can instead show verified places that match your current conditions so you can choose.',
@@ -79,6 +81,8 @@ const TEXT = Object.freeze({
     mockChanged: 'This is a verified mock change.',
     mockFailedSummary: 'The original course was kept because the requested change could not be applied safely in mock mode.',
     mockFailedWarning: 'Please check the current course and edit request again.',
+    editFailedSummary: 'The original course was kept because the requested change could not be applied safely.',
+    editAlreadyApplied: 'The place is already where you asked, so nothing needs to change.',
   },
   ja: {
     ratingGuidance: 'TourAPIには信頼できる評価データがないため、評価順のおすすめはできません。代わりに、現在の条件に合う検証済みの場所を表示し、選択をお手伝いできます。',
@@ -89,14 +93,14 @@ const TEXT = Object.freeze({
     twoCultures: '一度に検索できる文化テーマは二つまでです。まず確認したい二つを選んでください。', explainFirst: 'まず、説明してほしい場所のおすすめを受けるか、場所を選択してください。', explainMultiple: '説明できる場所が複数あります。場所カードから一つ選んでください。',
     needRegion: 'まず旅行したい地域を教えてください。', needCulture: '探したい文化テーマを教えてください。', noCandidates: '現在の条件では検証済みの観光地が見つかりませんでした。別の地域や文化テーマで探しますか？', selectPlace: '説明してほしい場所をもう一度選択してください。',
     draftEmpty: 'コースに追加できる検証済みの場所がまだありません。まず地域と文化テーマから場所のおすすめを受けてください。', draftCreated: 'これまでの条件と検証済みの場所からコース案を作成しました。保存前に各Dayと場所を確認してください。', candidateAck: '検証済み候補はデータとしてのみ使用します。',
-    draftDescription: 'AI旅行アシスタントが検証済みの観光地候補から作成した保存前の案です。', policySummary: 'リクエストの重要な条件を検証できなかったため、元のコースを維持しました。', mockUnsafeSummary: 'Mockモードで安全に解釈できなかったため、元のコースを維持しました。', mockUnsafeWarning: '変更する場所と変更方法を具体的に指定してください。', mockChanged: '検証済みのMock変更案です。', mockFailedSummary: 'Mockモードで依頼された変更を安全に適用できなかったため、元のコースを維持しました。', mockFailedWarning: '現在のコース構成と編集リクエストをもう一度確認してください。',
+    draftDescription: 'AI旅行アシスタントが検証済みの観光地候補から作成した保存前の案です。', policySummary: 'リクエストの重要な条件を検証できなかったため、元のコースを維持しました。', mockUnsafeSummary: 'Mockモードで安全に解釈できなかったため、元のコースを維持しました。', mockUnsafeWarning: '変更する場所と変更方法を具体的に指定してください。', mockChanged: '検証済みのMock変更案です。', mockFailedSummary: 'Mockモードで依頼された変更を安全に適用できなかったため、元のコースを維持しました。', mockFailedWarning: '現在のコース構成と編集リクエストをもう一度確認してください。', editFailedSummary: '依頼された変更を安全に適用できなかったため、元のコースを維持しました。', editAlreadyApplied: '指定された場所はすでにその位置にあるため、変更する内容はありません。',
   },
   zh: {
     ratingGuidance: 'TourAPI不提供可靠的评分数据，因此无法按评分推荐。不过，我可以显示符合当前条件且已验证的地点，帮助您自行选择。',
     genericClarification: '请再详细说明您想要的地区或文化主题。', specificClarification: '请更具体地说明您想更改的对象。', editOneOperation: '为确保安全，请每次只提出一种操作：删除、移动到其他Day或调整顺序。', editSpecific: '请具体说明要更改的地点和方式，例如删除、移动、置于最前或最后。',
     preferencePrompt: '请告诉我您想要的氛围或文化主题，例如海滨、文学或美食，我会缩小支持地区的范围。', culturePrompt: '请告诉我您感兴趣的文化主题，例如文学、音乐、工艺或美食。', unsupported: '使用当前旅游信息无法安全核实该条件。请指定地区和文化主题后重试。', selectCourse: '请打开要编辑的路线，点击“用AI优化”后重新开始。',
     twoCultures: '每次最多可以搜索两个文化主题。请先选择最想了解的两个。', explainFirst: '请先获取推荐或选择您想了解的地点。', explainMultiple: '有多个可说明的地点，请从地点卡片中选择一个。', needRegion: '请先告诉我您想去的地区。', needCulture: '请告诉我您想查找的文化主题。', noCandidates: '当前条件下没有找到已验证的景点。要换一个地区或文化主题试试吗？', selectPlace: '请重新选择您想了解的地点。',
-    draftEmpty: '目前还没有可加入路线的已验证地点。请先按地区和文化主题获取地点推荐。', draftCreated: '我已根据目前确认的条件和已验证地点创建路线草稿。保存前请检查每天的安排和地点。', candidateAck: '我只会将已验证候选项作为数据使用。', draftDescription: 'AI旅行助手根据已验证的景点候选项创建的保存前草稿。', policySummary: '由于无法核实请求中的关键条件，已保留原路线。', mockUnsafeSummary: '由于在Mock模式下无法安全解析请求，已保留原路线。', mockUnsafeWarning: '请具体指定要更改的地点和方式。', mockChanged: '这是已验证的Mock更改方案。', mockFailedSummary: '由于在Mock模式下无法安全应用请求的更改，已保留原路线。', mockFailedWarning: '请重新检查当前路线和编辑请求。',
+    draftEmpty: '目前还没有可加入路线的已验证地点。请先按地区和文化主题获取地点推荐。', draftCreated: '我已根据目前确认的条件和已验证地点创建路线草稿。保存前请检查每天的安排和地点。', candidateAck: '我只会将已验证候选项作为数据使用。', draftDescription: 'AI旅行助手根据已验证的景点候选项创建的保存前草稿。', policySummary: '由于无法核实请求中的关键条件，已保留原路线。', mockUnsafeSummary: '由于在Mock模式下无法安全解析请求，已保留原路线。', mockUnsafeWarning: '请具体指定要更改的地点和方式。', mockChanged: '这是已验证的Mock更改方案。', mockFailedSummary: '由于在Mock模式下无法安全应用请求的更改，已保留原路线。', mockFailedWarning: '请重新检查当前路线和编辑请求。', editFailedSummary: '无法安全地应用所请求的更改，已保留原路线。', editAlreadyApplied: '该地点已在您要求的位置，无需更改。',
   },
 });
 
@@ -143,12 +147,21 @@ function localizedConditionName(condition, lang) {
   return CONDITION_LABELS[normalizeAiLang(lang)][condition] || String(condition || '');
 }
 
+// 한국어 목적격 조사를 앞 단어의 받침에 맞춰 붙인다(박경리 기념관을 / 전주를).
+// 마지막 글자가 한글 음절이 아니면(영문·숫자·괄호 등) 판단할 수 없어 '을(를)'을 쓴다.
+function withObjectParticle(text) {
+  const value = String(text || '').trimEnd();
+  const last = value.charCodeAt(value.length - 1);
+  if (!(last >= 0xac00 && last <= 0xd7a3)) return `${value}을(를)`;
+  return `${value}${(last - 0xac00) % 28 === 0 ? '를' : '을'}`;
+}
+
 function formatAiMessage(key, lang, values = {}) {
   const normalized = normalizeAiLang(lang);
   const { region = '', cultures = '', names = '', labels = '', titles = '', day = '', position = '' } = values;
   const messages = {
     regionSuggestions: {
-      ko: `말씀하신 조건으로는 ${names}을 먼저 살펴볼 수 있어요. 어느 지역이 마음에 드시나요?`,
+      ko: `말씀하신 조건으로는 ${withObjectParticle(names)} 먼저 살펴볼 수 있어요. 어느 지역이 마음에 드시나요?`,
       en: `Based on your preferences, you could start with ${names}. Which region interests you?`,
       ja: `ご希望の条件では、まず${names}を検討できます。どの地域に興味がありますか？`,
       zh: `根据您的条件，可以先看看${names}。您对哪个地区感兴趣？`,
@@ -160,7 +173,7 @@ function formatAiMessage(key, lang, values = {}) {
       zh: `${region ? `在${region}，` : ''}可以了解${cultures}等主题。您想按哪个主题查找地点？`,
     },
     mockCandidates: {
-      ko: `${region}의 ${cultures} 관련 장소로 ${names}을(를) 확인했어요. 장소 카드를 눌러 상세 정보를 확인해 보세요.`,
+      ko: `${region}의 ${cultures} 관련 장소로 ${withObjectParticle(names)} 확인했어요. 장소 카드를 눌러 상세 정보를 확인해 보세요.`,
       en: `I found ${names} as verified places related to ${cultures}${region ? ` in ${region}` : ''}. Tap a place card to see details.`,
       ja: `${region ? `${region}の` : ''}${cultures}に関連する検証済みの場所として${names}を確認しました。場所カードを押して詳細をご覧ください。`,
       zh: `已找到${region ? `${region}的` : ''}${cultures}相关已验证地点：${names}。点击地点卡片可查看详情。`,
@@ -174,15 +187,15 @@ function formatAiMessage(key, lang, values = {}) {
       ja: `現在の場所データでは、次の条件を検証できません：${labels}。`, zh: `当前地点数据无法核实以下条件：${labels}。`,
     },
     removedSummary: {
-      ko: `${titles}을(를) 코스에서 제외한 변경안입니다.`, en: `This version removes ${titles} from the course.`,
+      ko: `${withObjectParticle(titles)} 코스에서 제외한 변경안입니다.`, en: `This version removes ${titles} from the course.`,
       ja: `${titles}をコースから除外した変更案です。`, zh: `此方案已从路线中移除${titles}。`,
     },
     movedSummary: {
-      ko: `${titles}을(를) Day ${day}로 옮긴 변경안입니다.`, en: `This version moves ${titles} to Day ${day}.`,
+      ko: `${withObjectParticle(titles)} Day ${day}로 옮긴 변경안입니다.`, en: `This version moves ${titles} to Day ${day}.`,
       ja: `${titles}をDay ${day}へ移動した変更案です。`, zh: `此方案已将${titles}移至Day ${day}。`,
     },
     reorderedSummary: {
-      ko: `${titles}을(를) ${position === 'first' ? '첫 번째' : '마지막'} 순서로 옮긴 변경안입니다.`,
+      ko: `${withObjectParticle(titles)} ${position === 'first' ? '첫 번째' : '마지막'} 순서로 옮긴 변경안입니다.`,
       en: `This version moves ${titles} to the ${position === 'first' ? 'first' : 'last'} position.`,
       ja: `${titles}を${position === 'first' ? '最初' : '最後'}の順番へ移動した変更案です。`,
       zh: `此方案已将${titles}移至${position === 'first' ? '最前' : '最后'}。`,
@@ -192,6 +205,7 @@ function formatAiMessage(key, lang, values = {}) {
 }
 
 module.exports = {
+  withObjectParticle,
   SUPPORTED_AI_LANGS,
   AI_TEXT_KEYS,
   aiText,
