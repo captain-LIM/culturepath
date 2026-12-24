@@ -60,6 +60,9 @@ function createAccountDeletionController(options = {}) {
       }
       return res.json({ deleted: true, message: 'Your account has been deleted.' });
     } catch (error) {
+      if (error?.name === 'AccountProtectedError') {
+        return res.status(403).json({ message: 'This account cannot be deleted.' });
+      }
       logger.error('Account deletion confirmation failed', {
         code: safeErrorCode(error),
       });

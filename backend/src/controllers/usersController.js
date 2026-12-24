@@ -16,6 +16,11 @@ async function deleteMyAccount(req, res) {
     }
     return res.status(204).send();
   } catch (error) {
+    if (error?.name === 'AccountProtectedError') {
+      return res.status(403).json({
+        message: '심사·시연용으로 지정된 계정은 탈퇴할 수 없습니다.',
+      });
+    }
     console.error('계정 삭제 실패:', {
       errorName: error?.name || 'Error',
       code: error?.code || null,

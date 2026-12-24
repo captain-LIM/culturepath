@@ -3,6 +3,37 @@
 const pool = require('../config/db');
 const { defaultStore: aiSessionStore } = require('./aiSessionStore');
 
+class AccountProtectedError extends Error {
+  constructor() {
+    super('This account is protected from deletion.');
+    this.name = 'AccountProtectedError';
+    this.status = 403;
+  }
+}
+
+// 공모전 심사·시연용으로 여러 사람이 함께 쓰는 계정은 누군가 탈퇴 기능을
+// 시험해도 실제로 삭제되면 안 된다. 쉼표로 구분한 이메일 목록이며 대소문자를
+// 구분하지 않는다. 비어 있으면 보호 대상이 없고 추가 조회도 하지 않는다.
+function protectedAccountEmails(env = process.env) {
+  return new Set(
+    String(env.PROTECTED_ACCOUNT_EMAILS || '')
+      .split(',')
+      .map(value => value.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
+async function assertAccountDeletable(connection, userId, options = {}) {
+  const protectedEmails = options.protectedEmails || protectedAccountEmails(options.env);
+  if (protectedEmails.size === 0) return;
+  const [rows] = await connection.query(
+    'SELECT email FROM users WHERE id = ?',
+    [userId],
+  );
+  const email = String(rows[0]?.email || '').trim().toLowerCase();
+  if (email && protectedEmails.has(email)) throw new AccountProtectedError();
+}
+
 async function lockAccountForDeletion(connection, userId) {
   const [users] = await connection.query(
     'SELECT id FROM users WHERE id = ? FOR UPDATE',
@@ -11,7 +42,9 @@ async function lockAccountForDeletion(connection, userId) {
   return users.length > 0;
 }
 
-async function deleteLockedAccountData(connection, userId) {
+async function deleteLockedAccountData(connection, userId, options = {}) {
+  // 앱 내 탈퇴와 외부 웹 폼 확정이 모두 이 함수를 거치므로 여기서 한 번에 막는다.
+  await assertAccountDeletable(connection, userId, options);
   await connection.query(
     `UPDATE courses AS forked
      INNER JOIN courses AS original
@@ -36,10 +69,10 @@ async function deleteLockedAccountData(connection, userId) {
   }
 }
 
-async function deleteAccountDataInTransaction(connection, userId) {
+async function deleteAccountDataInTransaction(connection, userId, options = {}) {
   const exists = await lockAccountForDeletion(connection, userId);
   if (!exists) return { deleted: false };
-  await deleteLockedAccountData(connection, userId);
+  await deleteLockedAccountData(connection, userId, options);
   return { deleted: true };
 }
 
@@ -51,7 +84,10 @@ async function deleteAccount(userId, options = {}) {
   try {
     await connection.beginTransaction();
 
-    const result = await deleteAccountDataInTransaction(connection, userId);
+    const result = await deleteAccountDataInTransaction(connection, userId, {
+      protectedEmails: options.protectedEmails,
+      env: options.env,
+    });
     if (!result.deleted) {
       await connection.rollback();
       return { deleted: false };
@@ -73,6 +109,8 @@ async function deleteAccount(userId, options = {}) {
 }
 
 module.exports = {
+  AccountProtectedError,
+  protectedAccountEmails,
   lockAccountForDeletion,
   deleteLockedAccountData,
   deleteAccountDataInTransaction,

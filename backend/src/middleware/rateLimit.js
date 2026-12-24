@@ -13,6 +13,9 @@ function createRateLimit(options = {}) {
     || (req => req.user?.id || req.ip || 'anonymous');
   const maxBuckets = positiveInteger(options.maxBuckets, 10000);
   const message = options.message || 'AI 요청이 너무 많습니다. 잠시 후 다시 시도해주세요.';
+  // true면 응답 상태가 400 미만인 요청은 횟수에서 뺀다. 로그인처럼 실패한
+  // 시도만 제한해야 하는 경우에 쓴다.
+  const skipSuccessfulRequests = options.skipSuccessfulRequests === true;
   const buckets = new Map();
   let requestsSinceCleanup = 0;
 
@@ -43,6 +46,13 @@ function createRateLimit(options = {}) {
     if (bucket.count > max) {
       res.set?.('Retry-After', String(Math.max(1, Math.ceil((bucket.resetAt - currentTime) / 1000))));
       return res.status(429).json({ message });
+    }
+    if (skipSuccessfulRequests && typeof res.once === 'function') {
+      res.once('finish', () => {
+        if (res.statusCode < 400 && buckets.get(key) === bucket && bucket.count > 0) {
+          bucket.count -= 1;
+        }
+      });
     }
     return next();
   };
