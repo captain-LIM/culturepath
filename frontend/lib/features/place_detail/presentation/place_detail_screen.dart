@@ -9,6 +9,7 @@ import '../../course_builder/data/place_item.dart';
 import '../../course_builder/presentation/course_builder_screen.dart';
 import '../data/place_detail_model.dart';
 import '../data/place_detail_repository.dart';
+import '../../../shared/widgets/tour_data_attribution.dart';
 
 class _DetailLoadResult {
   final PlaceDetailItem? value;
@@ -227,7 +228,11 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
               ),
               const SizedBox(height: 12),
               _buildRelatedPlaces(),
-              const SizedBox(height: 20),
+              const TourDataAttribution(
+                padding: EdgeInsets.only(top: 16),
+                textAlign: TextAlign.start,
+              ),
+              const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(

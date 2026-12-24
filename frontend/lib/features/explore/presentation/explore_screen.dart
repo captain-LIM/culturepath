@@ -9,6 +9,7 @@ import '../../course_builder/data/my_courses_provider.dart';
 import '../../course_view/presentation/course_view_screen.dart';
 import '../../home/presentation/search_delegate.dart';
 import 'widgets/feed_course_card.dart';
+import '../../../shared/widgets/tour_data_attribution.dart';
 
 final feedSortProvider = StateProvider<String>((ref) => 'recent');
 
@@ -308,11 +309,15 @@ class _ListEndNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxl),
-        child: Center(
-          child: Text(
-            'explore_list_end'.tr(),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted),
-          ),
+        child: Column(
+          children: [
+            Text(
+              'explore_list_end'.tr(),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted),
+            ),
+            // 코스 카드 표지는 TourAPI 장소 사진이다.
+            const TourDataAttribution(padding: EdgeInsets.only(top: AppSpacing.sm)),
+          ],
         ),
       );
 }

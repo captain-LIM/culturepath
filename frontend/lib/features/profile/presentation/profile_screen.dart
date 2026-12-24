@@ -664,6 +664,10 @@ class _LegalLinks extends StatelessWidget {
           onTap: () => LinkLauncher.openUrl(context, AppInfo.termsOfServiceUrl),
         ),
         _LegalLinkTile(
+          label: 'kto_copyright_policy'.tr(),
+          onTap: () => LinkLauncher.openUrl(context, AppInfo.ktoCopyrightPolicyUrl),
+        ),
+        _LegalLinkTile(
           label: 'contact_support'.tr(),
           onTap: () => LinkLauncher.sendEmail(
             context,

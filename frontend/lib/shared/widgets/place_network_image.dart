@@ -1,8 +1,23 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import '../../core/i18n/category_localization.dart';
 import '../../core/theme/app_theme.dart';
+
+/// 한국관광공사 TourAPI 사진의 기기 내 임시 보관 설정.
+///
+/// 한국관광콘텐츠랩은 콘텐츠 캐싱(로컬 저장)을 금지하고, 공공누리 제3유형 사진은
+/// 변형을 금지한다. 그래서 사진을 기기에 오래 두지 않고(1일), 크기를 줄여
+/// 다시 인코딩한 사본도 만들지 않는다. 화면 표시용 디코딩 크기 제한
+/// (memCacheWidth/Height)은 메모리에서만 적용된다.
+final placeImageCacheManager = CacheManager(
+  Config(
+    'culturepathPlaceImages',
+    stalePeriod: const Duration(days: 1),
+    maxNrOfCacheObjects: 100,
+  ),
+);
 
 String? selectSafePlaceImageUrl(String? thumbnailUrl, String? imageUrl) {
   for (final candidate in [thumbnailUrl, imageUrl]) {
@@ -79,10 +94,9 @@ class PlaceNetworkImage extends StatelessWidget {
                 fit: fit,
                 width: double.infinity,
                 height: double.infinity,
+                cacheManager: placeImageCacheManager,
                 memCacheWidth: decodedWidth,
                 memCacheHeight: decodedHeight,
-                maxWidthDiskCache: 1600,
-                maxHeightDiskCache: 1600,
                 fadeInDuration: const Duration(milliseconds: 180),
                 placeholder: (_, _) => _PlaceImagePlaceholder(
                   placeTitle: placeTitle,

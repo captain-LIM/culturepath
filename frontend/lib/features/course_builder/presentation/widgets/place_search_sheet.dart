@@ -7,6 +7,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../data/place_item.dart';
 import '../../data/course_repository.dart';
 import '../../../../shared/widgets/place_network_image.dart';
+import '../../../../shared/widgets/tour_data_attribution.dart';
 
 /// 서버의 `/places/search`가 키워드 검색에 요구하는 최소 글자 수.
 const placeSearchMinLength = 2;
@@ -160,14 +161,16 @@ class _PlaceSearchSheetState extends State<PlaceSearchSheet> {
         return ListView.builder(
           controller: scrollController,
           padding: const EdgeInsets.symmetric(vertical: 8),
-          itemCount: _results.length,
-          itemBuilder: (_, i) => _PlaceResultTile(
-            place: _results[i],
-            onTap: () {
-              widget.onPlaceSelected(_results[i]);
-              Navigator.pop(context);
-            },
-          ),
+          itemCount: _results.length + 1,
+          itemBuilder: (_, i) => i == _results.length
+              ? const TourDataAttribution()
+              : _PlaceResultTile(
+                  place: _results[i],
+                  onTap: () {
+                    widget.onPlaceSelected(_results[i]);
+                    Navigator.pop(context);
+                  },
+                ),
         );
     }
   }
@@ -208,7 +211,11 @@ class _PlaceSearchSheetState extends State<PlaceSearchSheet> {
           const SizedBox(height: 12),
           Text(
             'place_search_title'.tr(),
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.primary),
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: AppColors.primary,
+            ),
           ),
         ],
       ),
@@ -237,7 +244,10 @@ class _PlaceSearchSheetState extends State<PlaceSearchSheet> {
             borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide.none,
           ),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 12,
+          ),
         ),
       ),
     );
@@ -268,7 +278,11 @@ class _PlaceResultTile extends StatelessWidget {
       ),
       title: Text(
         place.title,
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.primary),
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: AppColors.primary,
+        ),
       ),
       subtitle: Text(
         '${place.region != null ? "[${place.region}] " : ""}${localizedCategory(place.category)} · ${place.address}',
@@ -276,7 +290,11 @@ class _PlaceResultTile extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: Icon(Icons.add_circle_outline, color: AppColors.accent, size: 22),
+      trailing: Icon(
+        Icons.add_circle_outline,
+        color: AppColors.accent,
+        size: 22,
+      ),
     );
   }
 }

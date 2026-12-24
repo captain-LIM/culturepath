@@ -9,6 +9,7 @@ import '../../course_builder/data/course_repository.dart';
 import '../../course_builder/data/place_item.dart';
 import '../../course_view/presentation/course_view_screen.dart';
 import '../../explore/presentation/widgets/feed_course_card.dart';
+import '../../../shared/widgets/tour_data_attribution.dart';
 
 typedef CourseSearchLoader = Future<List<CourseItem>> Function();
 typedef PlaceSearchLoader = Future<List<PlaceItem>> Function(String query);
@@ -146,6 +147,7 @@ class CourseSearchDelegate extends SearchDelegate<void> {
                     router.push('/places/${place.contentId}', extra: place);
                   },
                 ),
+              const TourDataAttribution(textAlign: TextAlign.start),
             ],
             if (courses.isNotEmpty) ...[
               _SectionHeader('search_section_courses'.tr()),

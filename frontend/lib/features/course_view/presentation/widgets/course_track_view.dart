@@ -10,6 +10,7 @@ import '../../../course_builder/data/course_model.dart';
 import '../../../place_detail/data/place_detail_model.dart';
 import '../../../place_detail/data/place_detail_repository.dart';
 import '../../../home/data/recommended_course_translations.dart';
+import '../../../../shared/widgets/tour_data_attribution.dart';
 
 final _numericContentId = RegExp(r'^\d+$');
 
@@ -53,7 +54,8 @@ class CourseTrackView extends ConsumerWidget {
     }
 
     return Column(
-      children: List.generate(track.places.length, (i) {
+      children: [
+        ...List.generate(track.places.length, (i) {
         final place = track.places[i];
         final isNumericId = _numericContentId.hasMatch(place.contentId);
         final translated = isNumericId && appLocaleCode != 'ko'
@@ -199,6 +201,8 @@ class CourseTrackView extends ConsumerWidget {
           ],
         );
       }),
+        const TourDataAttribution(),
+      ],
     );
   }
 }

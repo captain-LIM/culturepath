@@ -4,6 +4,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../course_builder/data/course_model.dart';
 import '../../data/chat_model.dart';
+import '../../../../shared/widgets/tour_data_attribution.dart';
 
 class ChatBubble extends StatelessWidget {
   final ChatMessage message;
@@ -261,6 +262,10 @@ class _SourceList extends StatelessWidget {
                 ),
               ),
             )),
+        const TourDataAttribution(
+          padding: EdgeInsets.only(top: 2, left: 2),
+          textAlign: TextAlign.start,
+        ),
       ],
     );
   }

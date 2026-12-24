@@ -49,6 +49,8 @@ dependencies:
   # HTTP 클라이언트
   dio: ^5.8.0+1
   cached_network_image: ^3.4.1
+  # TourAPI 사진의 기기 내 보관 기간을 직접 제한하기 위해 사용
+  flutter_cache_manager: ^3.4.2
 
   # 구글 폰트
   google_fonts: ^6.2.1
