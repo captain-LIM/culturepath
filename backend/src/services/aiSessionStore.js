@@ -66,11 +66,15 @@ function createAiSessionStore(options = {}) {
     }
   }
 
-  function create({ userId, entryContext } = {}) {
+  function create({ userId, entryContext, sessionId } = {}) {
     const timestamp = now();
     evictExpired(timestamp);
     enforceLimit();
-    const id = crypto.randomUUID();
+    const requestedId = sessionId == null ? '' : String(sessionId);
+    if (requestedId && sessions.has(requestedId)) {
+      throw new AiSessionError('AI 대화 세션이 이미 존재합니다.', 409);
+    }
+    const id = requestedId || crypto.randomUUID();
     const session = {
       id,
       userId: String(userId),
@@ -99,9 +103,19 @@ function createAiSessionStore(options = {}) {
   }
 
   function getOrCreate({ sessionId, userId, entryContext } = {}) {
-    return sessionId
-      ? get(sessionId, userId)
-      : create({ userId, entryContext });
+    if (!sessionId) return create({ userId, entryContext });
+    try {
+      return get(sessionId, userId);
+    } catch (error) {
+      // 30분 비활성 만료, 서버 재시작, 같은 계정의 다른 기기 로그아웃으로 세션이
+      // 사라졌을 때 대화가 계속 실패하지 않도록 같은 ID로 다시 만든다. 배포된
+      // 앱은 응답 sessionId가 보낸 값과 다르면 거부하므로 ID를 유지해야 한다.
+      // 다른 사용자의 세션(403)은 그대로 거부한다.
+      if (error instanceof AiSessionError && error.status === 404) {
+        return create({ userId, entryContext, sessionId });
+      }
+      throw error;
+    }
   }
 
   function update(sessionId, userId, updater) {
