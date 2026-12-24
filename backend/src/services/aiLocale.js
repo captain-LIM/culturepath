@@ -143,12 +143,21 @@ function localizedConditionName(condition, lang) {
   return CONDITION_LABELS[normalizeAiLang(lang)][condition] || String(condition || '');
 }
 
+// 한국어 목적격 조사를 앞 단어의 받침에 맞춰 붙인다(박경리 기념관을 / 전주를).
+// 마지막 글자가 한글 음절이 아니면(영문·숫자·괄호 등) 판단할 수 없어 '을(를)'을 쓴다.
+function withObjectParticle(text) {
+  const value = String(text || '').trimEnd();
+  const last = value.charCodeAt(value.length - 1);
+  if (!(last >= 0xac00 && last <= 0xd7a3)) return `${value}을(를)`;
+  return `${value}${(last - 0xac00) % 28 === 0 ? '를' : '을'}`;
+}
+
 function formatAiMessage(key, lang, values = {}) {
   const normalized = normalizeAiLang(lang);
   const { region = '', cultures = '', names = '', labels = '', titles = '', day = '', position = '' } = values;
   const messages = {
     regionSuggestions: {
-      ko: `말씀하신 조건으로는 ${names}을 먼저 살펴볼 수 있어요. 어느 지역이 마음에 드시나요?`,
+      ko: `말씀하신 조건으로는 ${withObjectParticle(names)} 먼저 살펴볼 수 있어요. 어느 지역이 마음에 드시나요?`,
       en: `Based on your preferences, you could start with ${names}. Which region interests you?`,
       ja: `ご希望の条件では、まず${names}を検討できます。どの地域に興味がありますか？`,
       zh: `根据您的条件，可以先看看${names}。您对哪个地区感兴趣？`,
@@ -160,7 +169,7 @@ function formatAiMessage(key, lang, values = {}) {
       zh: `${region ? `在${region}，` : ''}可以了解${cultures}等主题。您想按哪个主题查找地点？`,
     },
     mockCandidates: {
-      ko: `${region}의 ${cultures} 관련 장소로 ${names}을(를) 확인했어요. 장소 카드를 눌러 상세 정보를 확인해 보세요.`,
+      ko: `${region}의 ${cultures} 관련 장소로 ${withObjectParticle(names)} 확인했어요. 장소 카드를 눌러 상세 정보를 확인해 보세요.`,
       en: `I found ${names} as verified places related to ${cultures}${region ? ` in ${region}` : ''}. Tap a place card to see details.`,
       ja: `${region ? `${region}の` : ''}${cultures}に関連する検証済みの場所として${names}を確認しました。場所カードを押して詳細をご覧ください。`,
       zh: `已找到${region ? `${region}的` : ''}${cultures}相关已验证地点：${names}。点击地点卡片可查看详情。`,
@@ -174,15 +183,15 @@ function formatAiMessage(key, lang, values = {}) {
       ja: `現在の場所データでは、次の条件を検証できません：${labels}。`, zh: `当前地点数据无法核实以下条件：${labels}。`,
     },
     removedSummary: {
-      ko: `${titles}을(를) 코스에서 제외한 변경안입니다.`, en: `This version removes ${titles} from the course.`,
+      ko: `${withObjectParticle(titles)} 코스에서 제외한 변경안입니다.`, en: `This version removes ${titles} from the course.`,
       ja: `${titles}をコースから除外した変更案です。`, zh: `此方案已从路线中移除${titles}。`,
     },
     movedSummary: {
-      ko: `${titles}을(를) Day ${day}로 옮긴 변경안입니다.`, en: `This version moves ${titles} to Day ${day}.`,
+      ko: `${withObjectParticle(titles)} Day ${day}로 옮긴 변경안입니다.`, en: `This version moves ${titles} to Day ${day}.`,
       ja: `${titles}をDay ${day}へ移動した変更案です。`, zh: `此方案已将${titles}移至Day ${day}。`,
     },
     reorderedSummary: {
-      ko: `${titles}을(를) ${position === 'first' ? '첫 번째' : '마지막'} 순서로 옮긴 변경안입니다.`,
+      ko: `${withObjectParticle(titles)} ${position === 'first' ? '첫 번째' : '마지막'} 순서로 옮긴 변경안입니다.`,
       en: `This version moves ${titles} to the ${position === 'first' ? 'first' : 'last'} position.`,
       ja: `${titles}を${position === 'first' ? '最初' : '最後'}の順番へ移動した変更案です。`,
       zh: `此方案已将${titles}移至${position === 'first' ? '最前' : '最后'}。`,
@@ -192,6 +201,7 @@ function formatAiMessage(key, lang, values = {}) {
 }
 
 module.exports = {
+  withObjectParticle,
   SUPPORTED_AI_LANGS,
   AI_TEXT_KEYS,
   aiText,

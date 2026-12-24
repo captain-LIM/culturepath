@@ -2,15 +2,11 @@
 
 const cachedPlacesService = require('./cachedPlacesService');
 const placeCacheRepository = require('../repositories/placeCacheRepository');
-const {
-  CULTURE_CATEGORIES,
-  CULTURE_OFFICIAL_QUERY_CODES,
-  MAX_CULTURE_RESULTS,
-} = require('../config/cultureCategoryMap');
+const { CULTURE_CATEGORIES } = require('../config/cultureCategoryMap');
 const { REGION_DEFINITIONS } = require('../config/regionCatalog');
 const { getTourRegionCodes } = require('../config/tourRegionCodes');
 const {
-  collectCulturePlacePage,
+  collectAllCulturePlaces,
   combineCultureCacheStatus,
   selectPlacesForCulture,
 } = require('./culturePlaceSelection');
@@ -18,7 +14,11 @@ const {
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 20;
 const MAX_CULTURES_PER_RESOLUTION = 2;
-const MAX_CANDIDATE_SERVICE_CALLS = 12;
+// 캐시 서비스 하위 조회 상한(캐시 적중도 포함). 지역 장소 목록과 같은 집계는
+// 지역 목록 최대 5페이지와 문화 검색어 최대 3개를 쓰므로, 두 개 시군구로 나뉜
+// 지역(전주·포항)까지 한 문화에 20회 안팎이 필요하다. 실제 TourAPI 호출은
+// 공공데이터 속도 제한기를 거친다.
+const MAX_CANDIDATE_SERVICE_CALLS = 40;
 
 class CandidateBudgetError extends Error {
   constructor() {
@@ -84,94 +84,24 @@ function createAiCandidateResolver(options = {}) {
     });
   }
 
-  async function collectOfficialCandidates(regionRequests, culture, limit, scopedPlacesService) {
-    const officialQuery = CULTURE_OFFICIAL_QUERY_CODES[culture];
-    if (!officialQuery) return { items: [], cacheStatus: null, partial: false };
-
-    const settled = await Promise.allSettled(regionRequests.map(request =>
-      scopedPlacesService.getAreaBasedPlaces({
-        ...request,
-        ...officialQuery,
-        pageNo: 1,
-        numOfRows: Math.min(limit, MAX_CULTURE_RESULTS),
-      }),
-    ));
-    const successes = settled
-      .filter(result => result.status === 'fulfilled')
-      .map(result => result.value);
-    const failures = settled.filter(result => result.status === 'rejected');
-    for (const failure of failures) {
-      logger?.warn?.('AI 공식 문화 코드 후보 일부를 불러오지 못했습니다.', {
-        errorName: failure.reason?.name || 'Error',
-      });
-    }
-    if (successes.length === 0 && failures.length > 0) throw failures[0].reason;
-    return {
-      items: selectPlacesForCulture(
-        successes.map(result => result.items || []),
-        culture,
-        { limit },
-      ),
-      cacheStatus: successes
-        .map(result => result.cacheStatus)
-        .reduce(combineCultureCacheStatus, undefined),
-      partial: failures.length > 0,
-    };
-  }
-
   async function collectCulture(region, culture, limit, scopedPlacesService) {
     if (!CULTURE_CATEGORIES.includes(culture)) {
       throw new RangeError('지원하지 않는 문화 카테고리입니다.');
     }
     const tourCodes = getTourRegionCodes(region);
     if (!tourCodes) throw new RangeError('지원하지 않는 지역입니다.');
-    const requests = tourCodes.map(codes => ({
-      ...codes,
-      pageNo: 1,
-      numOfRows: Math.min(limit, MAX_CULTURE_RESULTS),
-    }));
 
+    // 지역 장소 목록 화면(GET /regions/:code/spots)과 같은 집계를 쓴다. 예전처럼
+    // 지역 목록 1페이지의 앞부분만 보면 통영 '박경리 기념관'처럼 뒤쪽 원본
+    // 페이지에 있는 문화 장소를 놓쳐, 같은 조건인데 목록에는 3곳·AI에는 1곳만
+    // 나왔다. 같은 캐시 키를 공유하므로 한 화면이 받아 둔 결과를 다른 화면이 쓴다.
+    // 호출 한도를 넘긴 하위 조회는 집계 안에서 부분 실패로 처리된다.
     const candidateService = scopedPlacesService || createBudgetedPlacesService();
-    let official = { items: [], cacheStatus: null, partial: false };
-    try {
-      official = await collectOfficialCandidates(requests, culture, limit, candidateService);
-    } catch (error) {
-      logger?.warn?.('AI 공식 문화 코드 조회 실패 후 일반 후보로 보완합니다.', {
-        errorName: error?.name || 'Error',
-      });
-      official = { items: [], cacheStatus: null, partial: true };
-    }
-
-    if (official.items.length >= limit) return official;
-
-    let expanded;
-    try {
-      expanded = await collectCulturePlacePage({
-        placesService: candidateService,
-        culture,
-        request: requests[0],
-        requests,
-        limit,
-        logger,
-      });
-    } catch (error) {
-      if (error?.code !== 'AI_CANDIDATE_BUDGET_EXHAUSTED' || official.items.length === 0) {
-        throw error;
-      }
-      return {
-        ...official,
-        partial: true,
-      };
-    }
-    const byId = new Map();
-    for (const item of [...official.items, ...expanded.items]) {
-      const contentId = String(item?.contentId || '').trim();
-      if (contentId && !byId.has(contentId)) byId.set(contentId, item);
-    }
+    const result = await collectAllCulturePlaces(candidateService, tourCodes, culture, logger);
     return {
-      items: [...byId.values()].slice(0, limit),
-      cacheStatus: combineCultureCacheStatus(official.cacheStatus, expanded.cacheStatus),
-      partial: official.partial || expanded.partial,
+      items: result.items.slice(0, limit),
+      cacheStatus: result.cacheStatus ?? null,
+      partial: Boolean(result.partial),
     };
   }
 

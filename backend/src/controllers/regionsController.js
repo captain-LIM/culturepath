@@ -3,18 +3,13 @@ const cachedPlacesService = require('../services/cachedPlacesService');
 const coursePlaceUsageRepository = require('../repositories/coursePlaceUsageRepository');
 const { getRegionDefinition } = require('../config/regionCatalog');
 const {
-  CULTURE_OFFICIAL_QUERY_CODES,
-  CULTURE_SEARCH_KEYWORDS,
   DEFAULT_CULTURE_RESULTS,
   MAX_CULTURE_PAGE,
-  MAX_CULTURE_RESULTS,
 } = require('../config/cultureCategoryMap');
 const {
-  CULTURE_RESULT_FLOOR,
+  collectAllCulturePlaces,
   collectAreaPlacePage,
-  combineCultureCacheStatus,
   isSupportedCulture,
-  selectPlacesForCulture,
 } = require('../services/culturePlaceSelection');
 const { publicPlaceError } = require('../utils/publicPlaceError');
 const { resolveLang } = require('../utils/resolveLang');
@@ -190,153 +185,6 @@ const MIN_RELEVANT_REGION_SPOT_COUNT = 3;
 // 후보만으로는 부족하다는 뜻이다 — 나머지 등록 지역도 실시간으로
 // 확인해서 채운다.
 const MIN_REGIONS_PER_CULTURE = 3;
-
-// collectCulturePlacePage는 "요청한 pageNo 하나당 새 매칭이 pageSize개씩
-// 나온다"고 가정하고 오프셋을 (pageNo-1)*pageSize로 계산한다. 문학·음악처럼
-// 실제 매칭이 희귀한 카테고리는 이 가정이 깨져서, 뒤쪽 원본 페이지에서
-// 분명히 찾아낸 매칭인데도 그 오프셋 밖으로 밀려나 어떤 페이지 응답에도
-// 나타나지 않고 사라져 버린다 (예: 통영의 '박경리 기념관'이 문학 필터에서
-// 이렇게 누락되는 걸 실제로 확인했다 — 3번째 원본 페이지에서 발견은 되지만
-// 오프셋 100~149 구간에는 아무것도 없어 빈 배열로만 응답됨). 원본 후보를
-// 최대 MAX_CULTURE_PAGE 페이지까지 전부 모아 한 번에 분류·선별하면 이
-// 오프셋 불일치가 생기지 않는다 — 이후 페이지네이션은 이 완전한 목록을
-// 그대로 잘라서 쓰면 되므로 항상 정확하다.
-async function fetchAllRawPages(fetchPage, baseParams, logger) {
-  const items = [];
-  let cacheStatus;
-  let firstPageError = null;
-  let partialFailure = false;
-
-  for (let pageNo = 1; pageNo <= MAX_CULTURE_PAGE; pageNo += 1) {
-    let result;
-    try {
-      result = await fetchPage({ ...baseParams, pageNo, numOfRows: MAX_CULTURE_RESULTS });
-    } catch (error) {
-      partialFailure = true;
-      if (pageNo === 1) {
-        firstPageError = error;
-      }
-      logger?.warn?.('원본 장소 후보 일부를 불러오지 못했습니다.', {
-        errorName: error?.name || 'Error',
-      });
-      break;
-    }
-    items.push(...result.items);
-    cacheStatus = combineCultureCacheStatus(cacheStatus, result.cacheStatus);
-    if (result.items.length < MAX_CULTURE_RESULTS) {
-      break;
-    }
-  }
-
-  // 첫 페이지부터 실패해서 이 소스에서 아무것도 못 건진 경우에만
-  // "이 소스는 완전히 실패했다"로 표시한다 (collectAllCulturePlaces가
-  // 모든 소스가 이렇게 실패했을 때만 에러를 전파하도록 쓴다).
-  return {
-    items,
-    cacheStatus,
-    error: items.length === 0 ? firstPageError : null,
-    partialFailure,
-  };
-}
-
-// 문화 필터로 실제 매칭되는 관광지를 전부(상한 없음) 모은다.
-// getSpotsByRegion의 목록과 countLiveCulturePlaces의 배지 개수가
-// 이 함수 하나로 항상 일치한다.
-async function collectAllCulturePlaces(placesService, tourCodes, cultureName, logger) {
-  const baseRequests = Array.isArray(tourCodes) ? tourCodes : [tourCodes];
-  const keywords = CULTURE_SEARCH_KEYWORDS[cultureName] || [];
-  const officialQuery = CULTURE_OFFICIAL_QUERY_CODES[cultureName];
-
-  const [primaryAreaResults, keywordResults] = await Promise.all([
-    Promise.all(
-      baseRequests.map(request =>
-        fetchAllRawPages(
-          params => placesService.getAreaBasedPlaces(params),
-          officialQuery ? { ...request, ...officialQuery } : request,
-          logger,
-        )),
-    ),
-    Promise.all(
-      baseRequests.flatMap(request =>
-        keywords.map(keyword =>
-          fetchAllRawPages(
-            params => placesService.searchPlacesByKeyword(params),
-            { ...request, keyword },
-            logger,
-          ))),
-    ),
-  ]);
-  const sourceResults = [
-    ...primaryAreaResults,
-    ...keywordResults,
-  ];
-
-  // 하나의 TourAPI 신분류 코드와 정확히 대응되는 문화는 광범위한 지역
-  // 목록 대신 공식 코드 조회를 기본 후보 소스로 쓴다. 다만 분류 누락으로
-  // 실제 장소가 사라지거나 공식 조회 장애가 전체 목록 장애로 번지지 않도록,
-  // 엄격한 결과가 floor보다 적거나 공식 소스 하나라도 실패했을 때만 기존
-  // 지역 전체 목록을 추가 후보로 조회한다.
-  const primaryStrictItems = selectPlacesForCulture(
-    sourceResults.map(result => result.items),
-    cultureName,
-    { limit: Number.MAX_SAFE_INTEGER, allowCumulative: true },
-  );
-  const needsUnfilteredFallback = officialQuery && (
-    primaryStrictItems.length < CULTURE_RESULT_FLOOR ||
-    primaryAreaResults.some(result => result.partialFailure)
-  );
-
-  if (needsUnfilteredFallback) {
-    const fallbackResults = await Promise.all(
-      baseRequests.map(request =>
-        fetchAllRawPages(
-          params => placesService.getAreaBasedPlaces(params),
-          request,
-          logger,
-        )),
-    );
-    sourceResults.push(...fallbackResults);
-  }
-
-  /*
-   * 부분 성공 계약: 후보 source 하나라도 성공하면 검증된 부분 결과를 쓰고,
-   * 공식·키워드·조건부 fallback이 전부 첫 페이지부터 실패했을 때만 오류를
-   * 전파한다.
-   */
-  if (sourceResults.every(result => result.error)) {
-    throw sourceResults[0].error;
-  }
-
-  const rawGroups = sourceResults.map(result => result.items);
-  const cacheStatus = sourceResults
-    .map(result => result.cacheStatus)
-    .reduce((combined, status) => combineCultureCacheStatus(combined, status), undefined);
-
-  const items = selectPlacesForCulture(rawGroups, cultureName, {
-    limit: Number.MAX_SAFE_INTEGER,
-    allowCumulative: true,
-  });
-
-  if (items.length < CULTURE_RESULT_FLOOR) {
-    const relaxed = selectPlacesForCulture(rawGroups, cultureName, {
-      limit: Number.MAX_SAFE_INTEGER,
-      allowCumulative: true,
-      relaxed: true,
-    });
-    const seen = new Set(items.map(place => place.contentId));
-    for (const place of relaxed) {
-      if (items.length >= CULTURE_RESULT_FLOOR) {
-        break;
-      }
-      if (!seen.has(place.contentId)) {
-        items.push(place);
-        seen.add(place.contentId);
-      }
-    }
-  }
-
-  return { items, cacheStatus };
-}
 
 async function countLiveCulturePlaces(placesService, tourCodes, cultureName, logger) {
   const result = await collectAllCulturePlaces(placesService, tourCodes, cultureName, logger);
