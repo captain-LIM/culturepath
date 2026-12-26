@@ -143,6 +143,25 @@ List<String> _quickPrompts() => [
   tr('ai_quick_5'),
 ];
 
+/// 코스 수정 문맥에서는 일반 상담 예시 대신 현재 코스 장소로 만든 편집 예시를 보여준다.
+/// 무엇을 입력해야 하는지 모르는 사용자도 바로 눌러 볼 수 있다. 서버가 거절하는
+/// 편집(Day 1을 비우거나 모든 장소를 지우는 요청)이 되지 않도록 장소가 2곳 이상일 때만 만든다.
+@visibleForTesting
+List<String> courseQuickPrompts(CourseItem course) {
+  final firstDay = course.tracks.isEmpty
+      ? const <PlaceItem>[]
+      : course.tracks.first.places;
+  final all = course.tracks.expand((track) => track.places).toList();
+  return [
+    if (firstDay.length >= 2)
+      tr('ai_course_quick_move_day', namedArgs: {'place': firstDay.last.title}),
+    if (all.length >= 2) ...[
+      tr('ai_course_quick_to_front', namedArgs: {'place': all.last.title}),
+      tr('ai_course_quick_remove', namedArgs: {'place': all.first.title}),
+    ],
+  ];
+}
+
 // ─── 화면 ────────────────────────────────────────────────────────────────────
 
 class AiAssistantScreen extends ConsumerStatefulWidget {
@@ -241,7 +260,9 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
     late final CourseItem draft;
     if (original == null) {
       draft = CourseItem(
-        title: '${source.region} ${source.category} 코스'.trim(),
+        title: 'ai_draft_course_title'
+            .tr(namedArgs: {'region': source.region, 'category': source.category})
+            .trim(),
         description: '',
         tracks: [
           CourseTrack(trackNumber: 1, places: [place]),
@@ -452,8 +473,11 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
               itemCount: messages.length + (showQuickPrompts ? 1 : 0),
               itemBuilder: (_, i) {
                 if (showQuickPrompts && i == messages.length) {
+                  final coursePrompts = _courseOriginal == null
+                      ? const <String>[]
+                      : courseQuickPrompts(_courseOriginal!);
                   return _QuickPromptChips(
-                    prompts: _quickPrompts(),
+                    prompts: coursePrompts.isNotEmpty ? coursePrompts : _quickPrompts(),
                     onTap: _send,
                   );
                 }

@@ -264,6 +264,9 @@
   "ai_quick_3": "介绍统营的文学相关景点",
   "ai_quick_4": "适合独自旅行的文化城市是？",
   "ai_quick_5": "有哪些值得参观的近代文化遗产？",
+  "ai_course_quick_move_day": "把{place}移到第2天",
+  "ai_course_quick_to_front": "把{place}移到第一位",
+  "ai_course_quick_remove": "删除{place}",
   "ai_entry_title": "向旅行AI提问",
   "ai_entry_description": "获取文化景点推荐或询问旅游景点信息。",
   "ai_sources_title": "推荐景点",
@@ -279,6 +282,7 @@
 
   "spot_selected": "已选{n}处",
   "build_course": "创建路线",
+  "ai_draft_course_title": "{region}{category}路线",
   "spot_added": "已添加",
   "spot_add": "加入路线",
 

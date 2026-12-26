@@ -177,7 +177,7 @@ async function getFeed(req, res) {
 
 async function getRanking(req, res) {
   try {
-    const courses = await queryCourses('c.is_public = TRUE', [], null, 'score DESC', 10);
+    const courses = await queryCourses('c.is_public = TRUE', [], req.user?.id ?? null, 'score DESC', 10);
     return res.json(courses);
   } catch (err) {
     console.error(err);

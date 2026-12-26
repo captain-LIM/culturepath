@@ -23,6 +23,8 @@ const CONFIG = Object.freeze({
 // 고치면 된다(예전에는 흩어진 매직 넘버를 일일이 찾아 고쳐야 했다).
 const MAX_TRANSLATION_RETRIES = 5;
 const MAX_TRANSLATION_ATTEMPTS = MAX_TRANSLATION_RETRIES + 1;
+// 재시도를 다 써도 불완전한 번역을 메모리에 기억하는 기본 기간(cachedPlacesService.js).
+const INCOMPLETE_TRANSLATION_BACKOFF_MS = 60 * 60 * 1000;
 
 function place(contentId = '1') {
   return {
@@ -789,9 +791,10 @@ test('retries LLM translation when the cached title was never actually translate
   const store = new Map();
   const generateCalls = [];
   let shouldTranslateTitle = false;
+  let now = 10_000;
   const service = createCachedPlacesService({
     config: CONFIG,
-    clock: () => 10_000,
+    clock: () => now,
     repository: {
       findPlace: async contentId => store.get(contentId) ?? null,
       saveDetailTranslation: async ({ contentId, lang, item, cachedAt, expiresAt }) => {
@@ -832,6 +835,8 @@ test('retries LLM translation when the cached title was never actually translate
   assert.equal(generateCalls.length, MAX_TRANSLATION_ATTEMPTS);
 
   shouldTranslateTitle = true;
+  // 불완전한 결과를 기억하는 기간이 지나야 다시 번역을 시도한다.
+  now += INCOMPLETE_TRANSLATION_BACKOFF_MS + 1;
   const [second] = await service.attachTranslationOverlay([korItem], 'ja');
   assert.equal(second.title, 'Daehakcheon Bookstore Street');
   assert.equal(generateCalls.length, MAX_TRANSLATION_ATTEMPTS + 1);
@@ -851,9 +856,10 @@ test('retries when a non-title field (e.g. parking) was left untranslated, ident
   const store = new Map();
   const generateCalls = [];
   let shouldTranslateParking = false;
+  let now = 10_000;
   const service = createCachedPlacesService({
     config: CONFIG,
-    clock: () => 10_000,
+    clock: () => now,
     repository: {
       findPlace: async contentId => store.get(contentId) ?? null,
       saveDetailTranslation: async ({ contentId, lang, item, cachedAt, expiresAt }) => {
@@ -894,6 +900,8 @@ test('retries when a non-title field (e.g. parking) was left untranslated, ident
   assert.equal(generateCalls.length, MAX_TRANSLATION_ATTEMPTS);
 
   shouldTranslateParking = true;
+  // 불완전한 결과를 기억하는 기간이 지나야 다시 번역을 시도한다.
+  now += INCOMPLETE_TRANSLATION_BACKOFF_MS + 1;
   const [second] = await service.attachTranslationOverlay([korItem], 'zh');
   assert.equal(second.parking, '可能');
   assert.equal(generateCalls.length, MAX_TRANSLATION_ATTEMPTS + 1);
@@ -914,9 +922,10 @@ test('retries when a translated field has unwrapped Korean text mixed in (no par
   const store = new Map();
   const generateCalls = [];
   let isFixed = false;
+  let now = 10_000;
   const service = createCachedPlacesService({
     config: CONFIG,
-    clock: () => 10_000,
+    clock: () => now,
     repository: {
       findPlace: async contentId => store.get(contentId) ?? null,
       saveDetailTranslation: async ({ contentId, lang, item, cachedAt, expiresAt }) => {
@@ -956,6 +965,8 @@ test('retries when a translated field has unwrapped Korean text mixed in (no par
   assert.equal(generateCalls.length, MAX_TRANSLATION_ATTEMPTS);
 
   isFixed = true;
+  // 불완전한 결과를 기억하는 기간이 지나야 다시 번역을 시도한다.
+  now += INCOMPLETE_TRANSLATION_BACKOFF_MS + 1;
   const [second] = await service.attachTranslationOverlay([korItem], 'zh');
   assert.equal(second.title, '江陵船桥庄（강릉 선교장）');
   assert.equal(generateCalls.length, MAX_TRANSLATION_ATTEMPTS + 1);
@@ -1029,13 +1040,15 @@ function messagesReminder(messages) {
 
 test('does not cache an ja/zh translation that stayed in English after all retries', async () => {
   // 재시도를 다 써도 여전히 영어로만 나오는 최악의 경우, 이번
-  // 요청엔 그 결과를 그대로 보여주더라도 캐시에는 저장하지 않아야
-  // 다음 조회에서 바로 다시 시도할 수 있다.
+  // 요청엔 그 결과를 그대로 보여주더라도 DB 캐시에는 저장하지 않는다.
+  // 다만 볼 때마다 LLM을 다시 부르지 않도록 잠시 동안은 메모리의
+  // 마지막 결과를 쓰고, 그 기간이 지나면 다시 시도한다.
   const store = new Map();
   const generateCalls = [];
+  let now = 10_000;
   const service = createCachedPlacesService({
     config: CONFIG,
-    clock: () => 10_000,
+    clock: () => now,
     repository: {
       findPlace: async contentId => store.get(contentId) ?? null,
       saveDetailTranslation: async ({ contentId, lang, item, cachedAt, expiresAt }) => {
@@ -1076,7 +1089,15 @@ test('does not cache an ja/zh translation that stayed in English after all retri
   assert.equal(generateCalls.length, MAX_TRANSLATION_ATTEMPTS);
   assert.equal(result.overview, 'Daehakcheon Bookstore Street is an old alley.');
 
-  // 캐시에 저장되지 않았으니, 다음 조회는 처음부터 다시 시도한다.
+  assert.equal(store.get('132202'), undefined, 'DB 캐시에는 저장하지 않는다');
+
+  // 기억하는 기간 안의 다음 조회는 LLM을 다시 부르지 않고 마지막 결과를 쓴다.
+  const [again] = await service.attachTranslationOverlay([korItem], 'ja');
+  assert.equal(generateCalls.length, MAX_TRANSLATION_ATTEMPTS);
+  assert.equal(again.overview, 'Daehakcheon Bookstore Street is an old alley.');
+
+  // 그 기간이 지나면 처음부터 다시 시도한다.
+  now += INCOMPLETE_TRANSLATION_BACKOFF_MS + 1;
   await service.attachTranslationOverlay([korItem], 'ja');
   assert.equal(generateCalls.length, MAX_TRANSLATION_ATTEMPTS * 2);
 });
@@ -1153,9 +1174,10 @@ test('retries when an overview is almost entirely English with only an incidenta
   const store = new Map();
   const generateCalls = [];
   let isFixed = false;
+  let now = 10_000;
   const service = createCachedPlacesService({
     config: CONFIG,
-    clock: () => 10_000,
+    clock: () => now,
     repository: {
       findPlace: async contentId => store.get(contentId) ?? null,
       saveDetailTranslation: async ({ contentId, lang, item, cachedAt, expiresAt }) => {
@@ -1201,6 +1223,8 @@ test('retries when an overview is almost entirely English with only an incidenta
   assert.equal(generateCalls.length, MAX_TRANSLATION_ATTEMPTS);
 
   isFixed = true;
+  // 불완전한 결과를 기억하는 기간이 지나야 다시 번역을 시도한다.
+  now += INCOMPLETE_TRANSLATION_BACKOFF_MS + 1;
   const [second] = await service.attachTranslationOverlay([korItem], 'zh');
   assert.equal(second.overview, '河回村是丰山柳氏世代居住的典型集姓村落，保留着韩国传统韩屋之美。');
   assert.equal(generateCalls.length, MAX_TRANSLATION_ATTEMPTS + 1);

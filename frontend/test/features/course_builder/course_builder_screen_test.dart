@@ -62,8 +62,10 @@ PlaceItem _place(String id) => PlaceItem(
 
 Future<ProviderContainer> _pumpTabBuilder(
   WidgetTester tester,
-  CourseRepository repository,
-) async {
+  CourseRepository repository, {
+  CourseItem? initialCourse,
+  int? guestCourseIndex,
+}) async {
   final container = ProviderContainer();
   addTearDown(container.dispose);
   await tester.pumpWidget(
@@ -82,7 +84,11 @@ Future<ProviderContainer> _pumpTabBuilder(
             supportedLocales: context.supportedLocales,
             locale: context.locale,
             // 하단 "만들기" 탭과 같은 상태: 시작 코스가 없고 닫을 수 없는 화면.
-            home: CourseBuilderScreen(courseRepository: repository),
+            home: CourseBuilderScreen(
+              courseRepository: repository,
+              initialCourse: initialCourse,
+              guestCourseIndex: guestCourseIndex,
+            ),
           ),
         ),
       ),
@@ -158,5 +164,39 @@ void main() {
         .map((place) => place.contentId)
         .toList();
     expect(ids, ['b', 'a', 'c']);
+  });
+
+  testWidgets('a one-day draft from AI still offers Day 2 and Day 3 and is titled as a new course',
+      (tester) async {
+    final draft = CourseItem(
+      title: '강릉 독립서점·책방 코스',
+      description: '',
+      tracks: [CourseTrack(trackNumber: 1, places: [_place('1')])],
+    );
+    final container = await _pumpTabBuilder(
+      tester,
+      _RecordingCourseRepository(),
+      initialCourse: draft,
+    );
+
+    final course = container.read(courseBuilderProvider(draft));
+    expect(course.tracks.map((track) => track.trackNumber), [1, 2, 3]);
+    expect(course.tracks[0].places.single.contentId, '1');
+    expect(find.text('Day 2'), findsOneWidget);
+    expect(find.text('Day 3'), findsOneWidget);
+    expect(find.text('코스 만들기'), findsOneWidget);
+    expect(find.text('코스 수정'), findsNothing);
+  });
+
+  testWidgets('a saved course keeps the edit title', (tester) async {
+    final saved = CourseItem(
+      id: 5,
+      title: '저장된 코스',
+      description: '',
+      tracks: [CourseTrack(trackNumber: 1, places: [_place('1')])],
+      isOwner: true,
+    );
+    await _pumpTabBuilder(tester, _RecordingCourseRepository(), initialCourse: saved);
+    expect(find.text('코스 수정'), findsOneWidget);
   });
 }

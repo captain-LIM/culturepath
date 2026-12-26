@@ -264,6 +264,9 @@
   "ai_quick_3": "Show me literary places in Tongyeong",
   "ai_quick_4": "Best cultural cities for solo travel?",
   "ai_quick_5": "Which modern heritage sites should I visit?",
+  "ai_course_quick_move_day": "Move {place} to Day 2",
+  "ai_course_quick_to_front": "Move {place} to the front",
+  "ai_course_quick_remove": "Remove {place}",
   "ai_entry_title": "Ask the travel AI",
   "ai_entry_description": "Get cultural place suggestions or ask about tourist attractions.",
   "ai_sources_title": "Suggested places",
@@ -279,6 +282,7 @@
 
   "spot_selected": "{n} selected",
   "build_course": "Build Course",
+  "ai_draft_course_title": "{region} {category} course",
   "spot_added": "Added",
   "spot_add": "Add to Course",
 
