@@ -42,7 +42,7 @@ const CULTURE_SEARCH_KEYWORDS = Object.freeze({
   '독립서점·책방': Object.freeze(['서점', '책방']),
   '문학': Object.freeze(['문학관', '문학']),
   '음악': Object.freeze(['공연장', '음악당', '콘서트홀']),
-  '전통주·양조장': Object.freeze(['양조장', '전통주', '소주']),
+  '전통주·양조장': Object.freeze(['양조장', '전통주', '소주', '막걸리', '브루어리']),
   '로컬 미식': Object.freeze(['전통시장', '중앙시장', '향토음식']),
   '공예·공방': Object.freeze(['공방', '공예']),
   '근대 문화유산': Object.freeze(['근대건축물', '근대역사', '개항']),
@@ -65,11 +65,19 @@ const SUB_CLASSIFICATION_CODE_RULES = Object.freeze({
   VE060100: '음악', // 공연장
   VE060200: '영화·애니메이션', // 영화관
   HS011100: '근대 문화유산', // 근대건축물
+  // 2026-12-26 lclsSystmCode2 라이브 조회로 VE12(기타문화관광지) > VE120100이
+  // '서점'임을 확인했다. 실제 동네 책방(다시서점·최인아책방·고래책방·봄날의 책방
+  // 등)은 대부분 이 코드로 등록돼 있어, 제목 키워드만으로는 제목에 '서점·책방'이
+  // 없는 곳(유어마인드·별책부록 등)이 빠지고 VE 게이트에도 걸려 지역마다 몇 곳만 나왔다.
+  VE120100: '독립서점·책방', // 서점
 });
 
 // AI 후보 resolver와 문화 장소 목록이 공식 코드로 upstream 후보를 먼저 좁힐 때 쓴다.
 // 하나의 코드로 의미가 충분히 명확한 문화만 등록한다.
 const CULTURE_OFFICIAL_QUERY_CODES = Object.freeze({
+  '독립서점·책방': Object.freeze({
+    lclsSystm1: 'VE', lclsSystm2: 'VE12', lclsSystm3: 'VE120100',
+  }),
   '커피·카페': Object.freeze({ lclsSystm1: 'FD', lclsSystm2: 'FD05' }),
   '공예·공방': Object.freeze({ lclsSystm1: 'EX', lclsSystm2: 'EX02' }),
   '미술·갤러리': Object.freeze({
@@ -92,8 +100,16 @@ const CULTURE_OFFICIAL_QUERY_CODES = Object.freeze({
 // 그대로 일치해 버려 실사용에서 다수의 오탐이 확인됐다. '독립'서점이라는
 // 카테고리 취지상 체인점은 애초에 대상이 아니므로, 잘 알려진 프랜차이즈
 // 표기가 제목에 포함되면 서점·책방 키워드가 있어도 매칭에서 제외한다.
-const FRANCHISE_EXCLUSION_LOOKAHEAD =
-  '(?!.*(?:이마트|홈플러스|롯데마트|다이소|올리브영|ABC\\s*마트|GS25|CU|세븐일레븐|스타벅스|투썸플레이스|백화점|아울렛|편의점|교보문고|영풍문고))';
+const FRANCHISE_BRANDS =
+  '이마트|홈플러스|롯데마트|다이소|올리브영|ABC\\s*마트|GS25|CU|세븐일레븐|스타벅스|투썸플레이스|백화점|아울렛|편의점|교보문고|영풍문고|반디앤루니스|알라딘|예스24|YES24';
+const FRANCHISE_EXCLUSION_LOOKAHEAD = `(?!.*(?:${FRANCHISE_BRANDS}))`;
+const FRANCHISE_BRAND_PATTERN = new RegExp(FRANCHISE_BRANDS, 'i');
+
+// 쇼핑·숙박·음식·체험 분류에서 '서점'은 거의 항상 지명+'점'(예: '금강제화
+// 랜드로바 대구성서점', '보배쭈꾸미 구서점')이었다(2026-12-26 전국 '서점' 검색
+// 38건 확인). 이 분류에서는 지점명과 헷갈리지 않는 표현일 때만 책방으로 본다.
+const BOOKSTORE_UNAMBIGUOUS_PATTERN = /독립\s*서점|책방|북스테이|헌책방|고서점/i;
+const BOOKSTORE_BRANCH_PRONE_TOP_LEVELS = new Set(['SH', 'AC', 'FD', 'EX']);
 
 const KEYWORD_RULES = Object.freeze([
   [
@@ -118,6 +134,7 @@ const TOP_LEVEL_CANDIDATES = Object.freeze({
   AC: new Set(['독립서점·책방']),
   FD: new Set(['전통주·양조장', '로컬 미식', '커피·카페']),
   VE: new Set([
+    '독립서점·책방',
     '문학',
     '음악',
     '전통주·양조장',
@@ -192,7 +209,10 @@ function getCultureMatchStrengths(item, options = {}) {
       : allowedCategories
         ? (allowedCategories.has(category) || skipTopLevelGate)
         : false;
-    if (categoryAllowed && pattern.test(title)) {
+    const branchNameRisk = category === '독립서점·책방' &&
+      BOOKSTORE_BRANCH_PRONE_TOP_LEVELS.has(topLevelCode) &&
+      !BOOKSTORE_UNAMBIGUOUS_PATTERN.test(title);
+    if (categoryAllowed && !branchNameRisk && pattern.test(title)) {
       matches.set(category, CULTURE_MATCH_STRENGTH.TITLE_KEYWORD);
     }
   }
@@ -204,6 +224,12 @@ function getCultureMatchStrengths(item, options = {}) {
     if (category) {
       matches.set(category, CULTURE_MATCH_STRENGTH.OFFICIAL_CLASSIFICATION);
     }
+  }
+
+  // 공식 '서점' 코드에도 교보문고 같은 대형 체인이 섞여 있다. 독립서점 취지에
+  // 맞지 않으므로 분류 코드와 무관하게 제외한다.
+  if (matches.has('독립서점·책방') && FRANCHISE_BRAND_PATTERN.test(title)) {
+    matches.delete('독립서점·책방');
   }
 
   return matches;

@@ -8,7 +8,9 @@
 // 같은 collectAllCulturePlaces를 쓰므로 두 화면의 기준이 같다.
 //
 // 사용법 (TourAPI 일일 트래픽을 수백 건 쓰므로 한 달에 한 번 정도만 실행):
-//   node scripts/generateRegionSpotCounts.js [--max-calls=900] [--dry-run]
+//   node scripts/generateRegionSpotCounts.js [--max-calls=900] [--dry-run] [--culture=이름 ...]
+//
+// --culture를 주면 그 문화만 다시 세고, 나머지 문화는 기존 파일의 값을 그대로 둔다.
 //
 // - 같은 요청은 한 번만 보낸다(메모이즈).
 // - 모든 호출은 공공데이터 속도 제한기(기본 동시 3개, 초당 4회)를 거친다.
@@ -29,9 +31,10 @@ const {
 const OUTPUT_PATH = path.join(__dirname, '..', 'src', 'config', 'regionSpotCounts.json');
 
 function parseArgs(argv) {
-  const options = { maxCalls: 900, dryRun: false };
+  const options = { maxCalls: 900, dryRun: false, cultures: [] };
   for (const arg of argv) {
     if (arg === '--dry-run') options.dryRun = true;
+    if (arg.startsWith('--culture=')) options.cultures.push(arg.slice('--culture='.length));
     const match = /^--max-calls=(\d+)$/.exec(arg);
     if (match) options.maxCalls = Number(match[1]);
   }
@@ -74,11 +77,22 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   const { stats, service } = createMemoizedPlacesService(tourApiService, options.maxCalls);
   const logger = { warn() {}, error() {} };
-  const counts = {};
-  const failures = {};
+  const unknown = options.cultures.filter(name => !CULTURE_CATEGORIES.includes(name));
+  if (unknown.length > 0) {
+    console.error(`알 수 없는 문화: ${unknown.join(', ')}`);
+    process.exitCode = 1;
+    return;
+  }
+  const previous = options.cultures.length > 0 && fs.existsSync(OUTPUT_PATH)
+    ? JSON.parse(fs.readFileSync(OUTPUT_PATH, 'utf8'))
+    : null;
+  const targetCultures = options.cultures.length > 0 ? options.cultures : CULTURE_CATEGORIES;
+  const counts = { ...(previous?.counts || {}) };
+  const failures = { ...(previous?.failures || {}) };
+  for (const cultureName of targetCultures) delete failures[cultureName];
   const startedAt = Date.now();
 
-  for (const cultureName of CULTURE_CATEGORIES) {
+  for (const cultureName of targetCultures) {
     counts[cultureName] = {};
     // 지역은 순서대로 처리해 동시 호출이 한꺼번에 몰리지 않게 한다.
     for (const [areaCode, tourCodes] of Object.entries(REGION_TOUR_CODES)) {
@@ -109,7 +123,7 @@ async function main() {
     generatedAt: new Date().toISOString(),
     minRelevantSpotCount: MIN_RELEVANT_REGION_SPOT_COUNT,
     source: 'TourAPI KorService2 via collectAllCulturePlaces',
-    counts,
+    counts: Object.fromEntries(CULTURE_CATEGORIES.map(name => [name, counts[name] || {}])),
     ...(Object.keys(failures).length > 0 && { failures }),
   };
 

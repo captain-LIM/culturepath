@@ -10,8 +10,11 @@ const {
   getCultureMatchStrength,
 } = require('../src/config/cultureCategoryMap');
 
-test('keeps official candidate queries limited to the six exact culture mappings', () => {
+test('keeps official candidate queries limited to the seven exact culture mappings', () => {
   assert.deepEqual(CULTURE_OFFICIAL_QUERY_CODES, {
+    '독립서점·책방': {
+      lclsSystm1: 'VE', lclsSystm2: 'VE12', lclsSystm3: 'VE120100',
+    },
     '커피·카페': { lclsSystm1: 'FD', lclsSystm2: 'FD05' },
     '공예·공방': { lclsSystm1: 'EX', lclsSystm2: 'EX02' },
     '미술·갤러리': {
@@ -248,4 +251,54 @@ test('relaxed mode still excludes franchise branch names for 독립서점·책�
       title,
     );
   }
+});
+
+// 2026-12-26 전국 '서점'·'책방' 키워드 검색과 VE120100 지역 조회 결과에서 가져온 실제 사례.
+test('treats the official bookstore code VE120100 as 독립서점·책방 even without a keyword in the title', () => {
+  for (const title of ['유어마인드', '별책부록', '스토리지북앤필름', '다시서점', '봄날의 책방']) {
+    assert.ok(
+      classifyTourPlace({ title, lclsSystmCodes: ['VE', 'VE12', 'VE120100'] }).includes('독립서점·책방'),
+      title,
+    );
+  }
+});
+
+test('accepts bookstore titles in culture facilities outside the bookstore code', () => {
+  assert.ok(classifyTourPlace({ title: '청계천 헌책방거리', lclsSystmCodes: ['VE', 'VE04', 'VE040100'] })
+    .includes('독립서점·책방'));
+  assert.ok(classifyTourPlace({ title: '고정순책방', lclsSystmCodes: ['VE', 'VE01', 'VE010100'] })
+    .includes('독립서점·책방'));
+});
+
+test('excludes chain bookstores even when TourAPI files them under the bookstore code', () => {
+  for (const title of ['교보문고', '영풍문고 종로점', '알라딘 중고서점 강남점']) {
+    assert.equal(
+      classifyTourPlace({ title, lclsSystmCodes: ['VE', 'VE12', 'VE120100'] }).includes('독립서점·책방'),
+      false,
+      title,
+    );
+  }
+});
+
+test('does not read branch names ending in 서+점 as bookstores in shopping, lodging or food', () => {
+  const cases = [
+    ['금강제화 랜드로바 대구성서점', ['SH', 'SH04', 'SH040300']],
+    ['LG전자 베스트샵 내서점', ['SH', 'SH04', 'SH040300']],
+    ['호텔크라페 대구성서점', ['AC', 'AC01', 'AC010100']],
+    ['보배쭈꾸미 구서점', ['FD', 'FD01', 'FD010100']],
+  ];
+  for (const [title, lclsSystmCodes] of cases) {
+    for (const relaxed of [false, true]) {
+      assert.equal(
+        classifyTourPlace({ title, lclsSystmCodes }, { relaxed }).includes('독립서점·책방'),
+        false,
+        `${title} relaxed=${relaxed}`,
+      );
+    }
+  }
+  // 지점명과 헷갈리지 않는 표현은 같은 분류에서도 그대로 인정한다.
+  assert.ok(classifyTourPlace({ title: '책방 소리소문', lclsSystmCodes: ['SH', 'SH05', 'SH050200'] })
+    .includes('독립서점·책방'));
+  assert.ok(classifyTourPlace({ title: '군산 작은 책방', lclsSystmCodes: ['AC', 'AC06', 'AC060200'] })
+    .includes('독립서점·책방'));
 });
