@@ -264,6 +264,9 @@
   "ai_quick_3": "통영의 문학 관련 장소 알려줘",
   "ai_quick_4": "혼자 여행하기 좋은 문화 도시는?",
   "ai_quick_5": "가볼 만한 근대 문화유산 알려줘",
+  "ai_course_quick_move_day": "{place} 2일차로 옮겨줘",
+  "ai_course_quick_to_front": "{place} 맨 앞으로 옮겨줘",
+  "ai_course_quick_remove": "{place} 빼줘",
   "ai_entry_title": "AI에게 여행 질문하기",
   "ai_entry_description": "문화 장소를 추천받거나 관광지 정보를 물어보세요.",
   "ai_sources_title": "추천 장소",
@@ -279,6 +282,7 @@
 
   "spot_selected": "{n}곳 선택됨",
   "build_course": "코스 만들기",
+  "ai_draft_course_title": "{region} {category} 코스",
   "spot_added": "담기 완료",
   "spot_add": "코스에 담기",
 

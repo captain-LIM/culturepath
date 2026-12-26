@@ -15,14 +15,30 @@ import 'widgets/course_place_card.dart';
 import 'widgets/track_timeline.dart';
 import 'widgets/place_search_sheet.dart';
 
+/// 코스는 최대 3일이다. AI 추천 초안이나 서버에 Day 1만 저장된 코스처럼 Day가
+/// 덜 들어온 코스도 Day 2·3으로 장소를 나눌 수 있게 빈 Day를 채운다.
+const _maxCourseDays = 3;
+
+CourseItem _withAllDays(CourseItem course) {
+  if (course.tracks.length >= _maxCourseDays) return course;
+  return course.copyWith(
+    tracks: [
+      for (var i = 0; i < _maxCourseDays; i += 1)
+        i < course.tracks.length
+            ? course.tracks[i]
+            : CourseTrack(trackNumber: i + 1, places: const []),
+    ],
+  );
+}
+
 class _CourseBuilderNotifier extends StateNotifier<CourseItem> {
   _CourseBuilderNotifier(CourseItem? initial)
-    : super(initial ?? CourseItem.empty());
+    : super(_withAllDays(initial ?? CourseItem.empty()));
 
   void updateTitle(String v) => state = state.copyWith(title: v);
   void updateDescription(String v) => state = state.copyWith(description: v);
   void updateVisibility(bool v) => state = state.copyWith(isPublic: v);
-  void replace(CourseItem course) => state = course;
+  void replace(CourseItem course) => state = _withAllDays(course);
 
   /// 같은 장소가 이미 코스 어딘가에 있으면 담지 않고 false를 돌려준다.
   /// 중복 장소가 있으면 AI 다듬기에서 대상을 특정할 수 없다.
@@ -303,7 +319,12 @@ class _CourseBuilderScreenState extends ConsumerState<CourseBuilderScreen> {
               )
             : null,
         title: Text(
-          widget.initialCourse == null ? 'nav_create'.tr() : 'edit_course'.tr(),
+          widget.initialCourse == null
+              ? 'nav_create'.tr()
+              // 장소를 담아 넘어온 초안(지역·장소 상세·AI 추천)은 아직 저장된 적 없는 새 코스다.
+              : widget.initialCourse!.id == null && widget.guestCourseIndex == null
+              ? 'build_course'.tr()
+              : 'edit_course'.tr(),
         ),
       ),
       body: Column(

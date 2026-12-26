@@ -486,6 +486,16 @@ function createCachedPlacesService(options = {}) {
   const logger = options.logger || console;
   const llm = options.llmService || llmService;
   const inFlight = new Map();
+  // 재시도를 다 써도 불완전한 번역(예: '심리서점 쓰담'처럼 음역하지 않은 고유명사가
+  // 괄호 밖에 남는 경우)은 DB에 저장하지 않는다. 그런데 기억하지도 않으면 같은
+  // 장소를 볼 때마다 LLM을 최대 6번씩 다시 불러, 중국어 지역 목록 하나가 매번
+  // 8초씩 걸리고 OpenRouter 비용이 계속 나갔다(2026-12-26 운영 로그). 그래서
+  // 마지막 결과를 프로세스 메모리에 잠시(기본 1시간) 기억해 그동안은 그대로 쓰고,
+  // 기간이 지나거나 재배포되면 다시 번역을 시도한다. 장소·언어당 LLM 호출이
+  // 시간당 최대 6회로 묶인다.
+  const incompleteTranslationBackoffMs = config.incompleteTranslationBackoffMs ?? 60 * 60 * 1000;
+  const exhaustedTranslations = new Map();
+  const MAX_EXHAUSTED_TRANSLATIONS = 2000;
   let dbUnavailableUntil = 0;
 
   function now() {
@@ -772,6 +782,18 @@ function createCachedPlacesService(options = {}) {
       return { item: cached.item, cacheStatus: CACHE_STATUS.HIT };
     }
 
+    const exhaustedKey = `${lang}:${contentId}`;
+    const exhausted = exhaustedTranslations.get(exhaustedKey);
+    if (exhausted && exhausted.until > timestamp) {
+      // 목록에서 얕은 국문 정보로 번역했던 결과면 상세 화면에서는 다시 번역한다.
+      const exhaustedIsThin = [...DETAIL_ONLY_TRANSLATION_FIELDS, 'title'].some(
+        field => korItem?.[field] && !exhausted.item[field],
+      );
+      if (!exhaustedIsThin) {
+        return { item: exhausted.item, cacheStatus: CACHE_STATUS.HIT };
+      }
+    }
+
     return runSingleFlight(`detail:${lang}:${contentId}`, async () => {
       try {
         // TourAPI 번역 서비스 쪽 매칭 조회(findTranslatedContentId)나 상세
@@ -807,6 +829,17 @@ function createCachedPlacesService(options = {}) {
           cacheable = llmResult.cacheable;
         }
         const refreshedAt = now();
+        if (!cacheable && item) {
+          if (exhaustedTranslations.size >= MAX_EXHAUSTED_TRANSLATIONS) {
+            exhaustedTranslations.delete(exhaustedTranslations.keys().next().value);
+          }
+          exhaustedTranslations.set(exhaustedKey, {
+            item,
+            until: refreshedAt + incompleteTranslationBackoffMs,
+          });
+        } else if (cacheable) {
+          exhaustedTranslations.delete(exhaustedKey);
+        }
         if (cacheable) {
           await writeCache(
             'saveDetailTranslation',

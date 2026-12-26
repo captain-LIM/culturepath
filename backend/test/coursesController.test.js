@@ -7,6 +7,7 @@ const {
   completeCourse,
   getCourse,
   getMyLikedCourses,
+  getRanking,
   toggleLike,
   updateCourse,
 } = require('../src/controllers/coursesController');
@@ -254,5 +255,33 @@ test('liked-course query filters private courses that are not owned by the calle
     await getMyLikedCourses({ user: { id: 99 } }, res);
     assert.equal(res.statusCode, 200);
     assert.deepEqual(res.body, []);
+  });
+});
+
+test('ranking marks courses the signed-in user already liked', async () => {
+  await withQueryStub(async (sql, params) => {
+    if (sql.includes('FROM courses c')) return [[courseRow({ id: 7 }), courseRow({ id: 8 })]];
+    if (sql.includes('FROM course_tracks')) return [[]];
+    if (sql.includes('FROM course_likes WHERE user_id')) {
+      assert.equal(params[0], 12);
+      return [[{ course_id: 8 }]];
+    }
+    throw new Error(`Unexpected query: ${sql}`);
+  }, async () => {
+    const res = responseRecorder();
+    await getRanking({ user: { id: 12 } }, res);
+    assert.deepEqual(res.body.map(course => [course.id, course.isLikedByMe]), [[7, false], [8, true]]);
+  });
+});
+
+test('ranking works for guests without looking up likes', async () => {
+  await withQueryStub(async sql => {
+    if (sql.includes('FROM courses c')) return [[courseRow()]];
+    if (sql.includes('FROM course_tracks')) return [[]];
+    throw new Error(`Unexpected query: ${sql}`);
+  }, async () => {
+    const res = responseRecorder();
+    await getRanking({}, res);
+    assert.equal(res.body[0].isLikedByMe, false);
   });
 });

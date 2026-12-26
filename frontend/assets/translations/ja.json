@@ -264,6 +264,9 @@
   "ai_quick_3": "統営の文学関連スポットを教えて",
   "ai_quick_4": "一人旅に良い文化都市は？",
   "ai_quick_5": "訪れるべき近代文化遺産は？",
+  "ai_course_quick_move_day": "{place}を2日目に移動して",
+  "ai_course_quick_to_front": "{place}を先頭に移動して",
+  "ai_course_quick_remove": "{place}を外して",
   "ai_entry_title": "AIに旅行について質問",
   "ai_entry_description": "文化スポットの提案や観光地の情報を質問できます。",
   "ai_sources_title": "おすすめスポット",
@@ -279,6 +282,7 @@
 
   "spot_selected": "{n}か所選択済み",
   "build_course": "コースを作る",
+  "ai_draft_course_title": "{region} {category}コース",
   "spot_added": "追加済み",
   "spot_add": "コースに追加",
 
