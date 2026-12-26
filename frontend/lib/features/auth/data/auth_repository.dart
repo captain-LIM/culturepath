@@ -30,6 +30,19 @@ class AuthRepository {
            googleSignIn ?? GoogleSignIn(serverClientId: _serverClientId),
        _googleSignOutOverride = googleSignOut;
 
+  Future<String> login({
+    required String email,
+    required String password,
+  }) async {
+    final res = await _client.post('/auth/login', {
+      'email': email,
+      'password': password,
+    });
+    final token = res.data['token'] as String;
+    await _saveToken(token);
+    return token;
+  }
+
   Future<String> register({
     required String email,
     required String password,

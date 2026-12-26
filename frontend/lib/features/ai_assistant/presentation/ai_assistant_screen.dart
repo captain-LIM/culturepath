@@ -231,6 +231,11 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
       openTime: '',
       category: source.category.isEmpty ? '기타' : source.category,
       region: source.region.isEmpty ? null : source.region,
+      // 좌표·사진이 없으면 코스에 담은 장소가 지도와 사진에서 빠진다.
+      latitude: source.latitude,
+      longitude: source.longitude,
+      imageUrl: source.imageUrl,
+      thumbnailUrl: source.thumbnailUrl,
     );
     final original = _courseOriginal;
     late final CourseItem draft;

@@ -195,6 +195,38 @@ class CourseRepository {
     await _writeGuestCourses(list);
   }
 
+  /// 서버 `/auth/migrate-guest`가 한 번에 받는 게스트 코스 수.
+  static const guestMigrationBatchSize = 20;
+  static Future<int>? _guestMigrationInFlight;
+
+  /// 기기에 저장된 게스트 코스를 로그인한 계정으로 옮기고, 옮긴 코스는 기기에서 지운다.
+  ///
+  /// 로그인 상태에서 내 코스를 불러올 때마다 호출된다. 옮길 코스가 없으면 요청하지
+  /// 않는다. 동시에 여러 번 불려도 한 번만 실행해 코스가 중복 생성되지 않게 하고,
+  /// 실패한 묶음은 기기에 남겨 다음에 다시 시도한다.
+  Future<int> migrateGuestCoursesToAccount() {
+    return _guestMigrationInFlight ??= _migrateGuestCourses().whenComplete(() {
+      _guestMigrationInFlight = null;
+    });
+  }
+
+  Future<int> _migrateGuestCourses() async {
+    var remaining = await getGuestCourses();
+    var migrated = 0;
+    while (remaining.isNotEmpty) {
+      final batch = remaining.take(guestMigrationBatchSize).toList();
+      final res = await _apiClient.post('/auth/migrate-guest', {
+        'guestCourses': batch.map((course) => course.toJson()).toList(),
+      });
+      final data = res.data;
+      migrated += data is Map ? ((data['migratedCount'] as num?)?.toInt() ?? 0) : 0;
+      remaining = remaining.skip(batch.length).toList();
+      await _writeGuestCourses(remaining);
+    }
+    if (migrated > 0) await _invalidateCourseLists();
+    return migrated;
+  }
+
   Future<List<CourseItem>> getGuestCourses() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_guestKey);

@@ -61,6 +61,7 @@ final appRouter = GoRouter(
         return PlaceDetailScreen(
           contentId: id,
           initialPlace: state.extra as PlaceItem?,
+          returnsSelection: state.uri.queryParameters['pick'] == '1',
         );
       },
     ),

@@ -24,12 +24,19 @@ class _CourseBuilderNotifier extends StateNotifier<CourseItem> {
   void updateVisibility(bool v) => state = state.copyWith(isPublic: v);
   void replace(CourseItem course) => state = course;
 
-  void addPlace(int trackIdx, PlaceItem place) {
+  /// 같은 장소가 이미 코스 어딘가에 있으면 담지 않고 false를 돌려준다.
+  /// 중복 장소가 있으면 AI 다듬기에서 대상을 특정할 수 없다.
+  bool addPlace(int trackIdx, PlaceItem place) {
+    final alreadyIncluded = state.tracks.any(
+      (track) => track.places.any((item) => item.contentId == place.contentId),
+    );
+    if (alreadyIncluded) return false;
     final tracks = List<CourseTrack>.from(state.tracks);
     tracks[trackIdx] = tracks[trackIdx].copyWith(
       places: [...tracks[trackIdx].places, place],
     );
     state = state.copyWith(tracks: tracks);
+    return true;
   }
 
   void removePlace(int trackIdx, int placeIdx) {
@@ -138,9 +145,14 @@ class _CourseBuilderScreenState extends ConsumerState<CourseBuilderScreen> {
       ),
       builder: (_) => PlaceSearchSheet(
         onPlaceSelected: (place) {
-          ref
+          final added = ref
               .read(courseBuilderProvider(_providerKey).notifier)
               .addPlace(_activeTrack, place);
+          if (!added && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('place_already_in_course'.tr())),
+            );
+          }
         },
       ),
     );
@@ -209,6 +221,11 @@ class _CourseBuilderScreenState extends ConsumerState<CourseBuilderScreen> {
         } else if (widget.guestCourseIndex != null &&
             Navigator.of(context).canPop()) {
           Navigator.of(context).pop(course);
+        } else if (widget.initialCourse == null) {
+          // 하단 "만들기" 탭은 닫히지 않는 화면이다. 저장한 코스를 그대로 들고 있으면
+          // 다음에 만든 코스를 저장할 때 새로 생성되지 않고 앞 코스를 덮어쓰므로,
+          // 저장이 끝나면 새 코스를 만들 수 있게 비운다. 저장한 코스는 내 코스에 있다.
+          _resetForNewCourse();
         }
       }
     } catch (error) {
@@ -244,6 +261,16 @@ class _CourseBuilderScreenState extends ConsumerState<CourseBuilderScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  void _resetForNewCourse() {
+    ref.read(courseBuilderProvider(_providerKey).notifier).replace(CourseItem.empty());
+    _titleCtrl.clear();
+    _descriptionCtrl.clear();
+    _lastGuestSave = null;
+    _savedGuestIndex = null;
+    _savedGuestSnapshot = null;
+    setState(() => _activeTrack = 0);
   }
 
   void _restoreAiOriginal() {
@@ -401,9 +428,12 @@ class _CourseBuilderScreenState extends ConsumerState<CourseBuilderScreen> {
                 : ReorderableListView.builder(
                     padding: const EdgeInsets.only(bottom: 100),
                     itemCount: course.tracks[_activeTrack].places.length,
-                    // Flutter 3.41 CI still exposes only onReorder.
+                    // Flutter 3.41 CI still exposes only onReorder. onReorder는 아래로
+                    // 옮길 때 원래 항목이 빠지기 전 기준 위치를 주므로 1을 빼야 한다.
+                    // 빼지 않으면 끌어서 내린 장소가 한 칸 더 내려간다.
                     // ignore: deprecated_member_use
-                    onReorder: (o, n) => notifier.reorder(_activeTrack, o, n),
+                    onReorder: (o, n) =>
+                        notifier.reorder(_activeTrack, o, n > o ? n - 1 : n),
                     itemBuilder: (_, i) {
                       final place = course.tracks[_activeTrack].places[i];
                       return CoursePlaceCard(

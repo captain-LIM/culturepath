@@ -25,11 +25,20 @@ class _RelatedLoadResult {
   const _RelatedLoadResult({this.value, this.error});
 }
 
+/// 장소 상세 경로. [selectForCourse]가 true면 "코스에 담기"가 새 코스를 만들지 않고
+/// 장소를 호출한 화면(지역 장바구니, 연관 장소)으로 돌려준다.
+String placeDetailLocation(String contentId, {bool selectForCourse = false}) =>
+    selectForCourse ? '/places/$contentId?pick=1' : '/places/$contentId';
+
 class PlaceDetailScreen extends StatefulWidget {
   final String contentId;
   final PlaceItem? initialPlace;
   final PlaceDetailRepository? repository;
   final ValueChanged<PlaceItem>? onAdd;
+
+  /// 호출한 화면이 선택한 장소를 결과로 받는지. 검색·AI 카드·코스 화면처럼 결과를
+  /// 받지 않는 곳에서 열었다면 "코스에 담기"가 그 장소로 새 코스 만들기를 시작한다.
+  final bool returnsSelection;
 
   const PlaceDetailScreen({
     super.key,
@@ -37,6 +46,7 @@ class PlaceDetailScreen extends StatefulWidget {
     this.initialPlace,
     this.repository,
     this.onAdd,
+    this.returnsSelection = false,
   });
 
   @override
@@ -96,7 +106,7 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
       callback(place);
       return;
     }
-    if (Navigator.of(context).canPop()) {
+    if (widget.returnsSelection && Navigator.of(context).canPop()) {
       context.pop(place);
       return;
     }
@@ -118,7 +128,7 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
 
   Future<void> _openRelated(PlaceItem place) async {
     final selected = await context.push<PlaceItem>(
-      '/places/${place.contentId}',
+      placeDetailLocation(place.contentId, selectForCourse: true),
       extra: place,
     );
     if (selected != null && mounted) _addPlace(selected);
