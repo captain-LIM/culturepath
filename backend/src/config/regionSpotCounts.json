@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-24T14:06:27.402Z",
-  "minRelevantSpotCount": 3,
+  "generatedAt": "2026-12-26T09:39:58.773Z",
+  "minRelevantSpotCount": 2,
   "source": "TourAPI KorService2 via collectAllCulturePlaces",
   "counts": {
     "독립서점·책방": {
-      "seoul": 5,
+      "seoul": 14,
       "gangneung": 1,
       "jeonju": 0,
       "tongyeong": 1,
@@ -12,7 +12,7 @@
       "pohang": 0,
       "andong": 0,
       "hadong": 0,
-      "gunsan": 2,
+      "gunsan": 3,
       "mokpo": 0
     },
     "문학": {
@@ -41,7 +41,7 @@
     },
     "전통주·양조장": {
       "seoul": 4,
-      "gangneung": 0,
+      "gangneung": 1,
       "jeonju": 2,
       "tongyeong": 0,
       "chuncheon": 1,

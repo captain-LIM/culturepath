@@ -179,7 +179,7 @@ function toPublicSpot(place) {
 // "문화별 유명한 지역" 목록은 관련도 높은 관광지가 이 개수 미만인
 // 지역은 아예 보여주지 않는다 — 큐레이션 문구만 그럴듯하고 실제로는
 // 매칭되는 장소가 거의 없는 지역이 추천 목록에 끼는 걸 막는다.
-const MIN_RELEVANT_REGION_SPOT_COUNT = 3;
+const MIN_RELEVANT_REGION_SPOT_COUNT = 2;
 
 // 문화 하나당 지역이 이 개수보다 적게 남으면, 손으로 큐레이션해둔
 // 후보만으로는 부족하다는 뜻이다 — 나머지 등록 지역도 실시간으로

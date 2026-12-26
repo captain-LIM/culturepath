@@ -142,7 +142,7 @@ test('expands beyond curated candidates with reviewed counts to reach the minimu
       getRegionsByCulture: async () => ({ items: [BOOKSTORE_SEOUL], dataStatus: 'HIT' }),
     },
     placesService: failingPlacesService().service,
-    regionSpotCounts: { counts: { '독립서점·책방': { seoul: 5, gangneung: 3, jeonju: 2 } } },
+    regionSpotCounts: { counts: { '독립서점·책방': { seoul: 5, gangneung: 3, jeonju: 1 } } },
   });
   const res = response();
 
